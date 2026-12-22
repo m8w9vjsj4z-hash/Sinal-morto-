@@ -1,0 +1,81 @@
+/* Sinal Morto (v30) — Rádio R-47, zonas de interferência e torres no mapa */
+.rz{position:absolute;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;display:grid;place-items:center;
+ background:radial-gradient(circle,hsla(var(--h),80%,45%,.5),hsla(var(--h),80%,45%,.14) 70%,transparent);border:2px dashed hsl(var(--h),80%,42%)}
+.rz.hit{pointer-events:auto;cursor:pointer}.rz.sel{border-style:solid;box-shadow:0 0 0 2px #fffa}
+.rz b{font:800 11px var(--mono);color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
+.gm{position:absolute;transform:translate(-50%,-50%);pointer-events:none;display:flex;flex-direction:column;align-items:center}
+.gm i{width:22px;height:22px;border-radius:50%;background:#fff;border:4px solid var(--acc);animation:gmp 1.6s ease-out infinite}
+@keyframes gmp{from{box-shadow:0 0 0 0 var(--acc)}to{box-shadow:0 0 0 22px #0000}}
+.gm span{margin-top:3px;background:#14120c;color:#f0c24a;font:800 10px var(--mono);letter-spacing:.14em;padding:1px 6px;border-radius:4px}
+.rxb{position:fixed;left:12px;bottom:56px;z-index:31;display:flex;align-items:center;gap:6px;min-height:34px;padding:4px 10px;border-radius:17px;font-size:11px;letter-spacing:.1em;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rxb[hidden]{display:none}.rxb.blink{animation:rxbl .8s steps(2) infinite}@keyframes rxbl{50%{background:var(--red);border-color:var(--red);color:#fff}}
+.rxo{position:fixed;inset:0;z-index:60;background:rgba(8,7,4,.92);display:grid;place-items:center;overflow:auto;padding:14px}
+.rxd{position:relative;width:min(100%,400px);padding:14px 14px 16px;border-radius:16px;color:#d8d2b4;font-family:var(--disp);
+ background:linear-gradient(160deg,#5b6140,#3f4429 55%,#34381f);border:2px solid #1b1d10;box-shadow:inset 0 2px 0 #7b8159,inset 0 -3px 8px #0006,0 18px 50px #000c}
+.rxd::before,.rxd::after{content:"";position:absolute;top:9px;width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ccc,#555 60%,#222);box-shadow:0 1px 1px #000}
+.rxd::before{left:9px}.rxd::after{right:9px}
+.rxh{display:flex;align-items:center;gap:10px;padding:0 16px 8px}.rxh b{font-size:28px;letter-spacing:.14em;color:#e8e0bc}
+.rxh span{flex:1;font:700 10px var(--mono);letter-spacing:.16em;opacity:.75}
+.rxx{min-height:30px;padding:0 9px;background:#2a2d19;color:#d8d2b4;border-color:#14160a;border-radius:6px}
+.rxw{position:relative;height:86px;border-radius:8px;border:3px solid #15160b;overflow:hidden;background:linear-gradient(#2a1c07,#6a4510 50%,#2a1c07);box-shadow:inset 0 0 18px #000,0 1px 0 #7b8159}
+.rxs{position:absolute;inset:0 12px}.rxs i{position:absolute;bottom:8px;width:1px;height:10px;background:#f0cf86}.rxs i.mj{height:20px}
+.rxs em{position:absolute;bottom:32px;transform:translateX(-50%);font:700 11px var(--mono);color:#f6dc9c;font-style:normal}
+.rxs u{position:absolute;top:6px;bottom:4px;width:2px;margin-left:-1px;background:#ff3b22;box-shadow:0 0 7px #ff3b22;text-decoration:none}
+.rxg{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,#fff3 0,#fff0 35%,#fff0 62%,#fff2 100%)}
+.rxm{display:flex;align-items:flex-start;gap:12px;margin:12px 0}
+.rxv{width:112px}.rxv svg{width:100%;display:block;background:#d8cfa0;border:3px solid #15160b;border-radius:6px}
+.rxv small,.kb small,.rxe small,.rxn2 small{display:block;text-align:center;font:700 9px var(--mono);letter-spacing:.18em;opacity:.8;margin-top:4px}
+.rxe i{display:block;width:30px;height:30px;margin:0 auto;border-radius:50%;border:3px solid #15160b;background:radial-gradient(circle,#d4ffbc,#3bd23b 45%,#0b3a0b 78%);opacity:.12}
+.rxn2{flex:1}.rxl{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;margin-top:6px}
+.rxl i{height:20px;border-radius:2px;background:#1c1d12;border:1px solid #0009}.rxl i.on{background:#e8a33a;box-shadow:0 0 6px #e8a33a}.rxl i.on:nth-child(n+8){background:#e8452a;box-shadow:0 0 6px #e8452a}
+.rxt{position:relative;min-height:96px;padding:8px 10px;border:3px solid #15160b;border-radius:6px;overflow:hidden;background:#0b1a10;color:#9ff0a8;font:14px/1.35 var(--mono);text-shadow:0 0 6px #4cff7a88;box-shadow:inset 0 0 14px #000}
+.rxt::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#0005 0 1px,transparent 1px 3px)}
+.rxt small{display:block;font-size:10px;letter-spacing:.2em;opacity:.7;margin-bottom:4px}.rxt p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:130px;overflow:auto}
+.rxk{display:flex;align-items:flex-end;justify-content:space-around;margin-top:16px}
+.kn{position:relative;width:84px;height:84px;border-radius:50%;touch-action:none;cursor:grab;border:3px solid #14160a;
+ background:repeating-conic-gradient(#25271a 0 5deg,#3b3e2a 5deg 10deg);box-shadow:0 5px 10px #000a,inset 0 2px 2px #fff3}
+.kn::after{content:"";position:absolute;inset:11px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#6b6e57,#25271a);box-shadow:inset 0 -2px 4px #0008}
+.kn i{position:absolute;left:50%;top:4px;width:4px;height:20px;margin-left:-2px;border-radius:2px;background:#f1d68a;z-index:1;box-shadow:0 0 4px #000}
+.kb.s .kn{width:60px;height:60px}.kb.s .kn::after{inset:8px}.kb.s .kn i{height:14px}
+.rxp{width:46px;height:46px;min-height:0;padding:0;border-radius:50%;font-size:20px;color:#ff8e7a;border-color:#14160a;background:radial-gradient(#5a1a12,#2a0b07)}
+.rxp[aria-pressed=true]{color:#fff;background:radial-gradient(#ff9a6b,#c1371b);box-shadow:0 0 14px #ff4a22}
+.rxsp{height:34px;margin-top:16px;border-radius:6px;border:2px solid #14160a;background:radial-gradient(#000b 38%,transparent 42%) 0 0/9px 9px,#2a2d19}
+@media(prefers-reduced-motion:reduce){.gm i,.rxb.blink{animation:none}}
+
+/* ===== v19: rádio R-47 avançado (visor, memórias, fitas, squelch, morse, bateria, torres) ===== */
+.rxbat{display:flex;align-items:center;gap:5px;background:#1a1c10;border:1.5px solid #14160a;border-radius:6px;padding:2px 6px;font:700 10px var(--mono);color:#d8d2b4}
+.rxbat[hidden]{display:none}
+.rxbw{display:block;width:28px;height:10px;border:1.5px solid #8d926c;border-radius:2px;overflow:hidden;background:#0e1008;flex:none}
+.rxbw i{display:block;height:100%;background:#6fd16f;transition:width .3s}
+.rxbat.low{border-color:#c83c24;color:#ff8e7a}.rxbat.low .rxbw{border-color:#ff6b55;animation:blink 1.2s steps(1) infinite}.rxbat.low .rxbw i{background:#e8452a}
+.rxbat em{font-style:normal}
+.rxchg{min-height:22px;padding:0 5px;font-size:12px;border-radius:4px;background:#2a2d19;color:#f1d68a;border:1px solid #595d3e}
+.rxbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.rxfr{display:flex;align-items:center;gap:4px;background:#15160b;border:2px solid #0e1008;border-radius:6px;padding:2px 4px}
+.rxfr output{min-width:52px;text-align:center;font:700 16px var(--mono);color:#f6c86a;text-shadow:0 0 6px #e8a33a88}
+.rxfr button{min-height:28px;min-width:28px;padding:0 6px;font-size:15px;background:#2a2d19;color:#e8e0bc;border:1.5px solid #0f1108;border-radius:5px}
+.rxmem{display:flex;gap:4px;flex:1;justify-content:flex-end}
+.rxm-b{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:34px;min-width:46px;padding:2px 5px;background:#2c301b;color:#b8b290;border:1.5px solid #14160a;border-radius:5px;line-height:1.1}
+.rxm-b b{font:800 10px var(--mono);letter-spacing:.08em}.rxm-b span{font:700 9px var(--mono);opacity:.75}
+.rxm-b.set{background:#474c2c;color:#f4e8bc;border-color:#7d8358}
+.rxmo{display:none;width:14px;height:14px;margin:5px auto 0;border-radius:50%;border:2px solid #15160b;background:#3a2a0b;text-decoration:none}
+.rxmo.show{display:block}.rxmo.on{background:#ffd257;box-shadow:0 0 10px #ffb833}
+.rxact{display:flex;gap:6px;margin-top:8px}
+.rxact button{flex:1;min-height:32px;padding:3px 6px;font:700 11px var(--mono);letter-spacing:.08em;background:#2a2d19;color:#d8d2b4;border:1.5px solid #14160a;border-radius:6px}
+.rxact button.on{background:#6a4510;color:#fff4d0;border-color:#e8a33a}
+#rxrec.on{background:#a62417;border-color:#ff6b55;color:#fff}
+.rxtapes{margin-top:8px;max-height:150px;overflow:auto;background:#14160b;border:2px solid #0d0e07;border-radius:6px;padding:6px;font:12px/1.35 var(--mono);color:#c7d9b8}
+.rxtapes[hidden]{display:none}
+.rxt-i{border-top:1px dashed #39402a;padding:5px 0}.rxt-i:first-child{border-top:0;padding-top:0}
+.rxt-h{display:flex;align-items:center;gap:6px;font-size:10.5px;color:#f1d68a}
+.rxt-h span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
+.rxt-h em{font-style:normal;opacity:.65}
+.rxt-h button{min-height:22px;padding:0 6px;font-size:12px;background:#2a2d19;color:#d8d2b4;border:1px solid #14160a;border-radius:4px}
+.rxt-i p{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#9ff0a8}
+.rxt-e{font-size:11px;opacity:.7;text-align:center;padding:6px 4px}
+.rtz{position:absolute;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;display:grid;place-items:center;
+ background:radial-gradient(circle,rgba(56,152,220,.34),rgba(56,152,220,.1) 70%,transparent);border:2px dashed #3898dc}
+.rtz.hit{pointer-events:auto;cursor:pointer}.rtz.sel{border-style:solid;box-shadow:0 0 0 2px #fffa}
+.rtz b{font:800 10px var(--mono);color:#fff;background:rgba(15,40,60,.8);padding:1px 5px;border-radius:4px;text-shadow:0 0 2px #000}
+.rx-mid{color:var(--acc);font-weight:700}.rx-exp{border-color:var(--red);color:var(--red)}
+

@@ -1,0 +1,314 @@
+/* Sinal Morto (v30) — Motor visual FX: canvas, clima, condições RP, foto reativa, sono, ECG, apagão e cenas */
+/* efeitos de estado do personagem */
+#fx{position:fixed;inset:0;z-index:39;pointer-events:none;opacity:0;transition:opacity .8s;
+ background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+body.fx-pv::before,body.fx-fome::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:38}
+body.fx-pv::before{box-shadow:inset 0 0 90px 8px rgba(166,50,31,.55)}
+body.fx-fome::after{background:radial-gradient(ellipse at center,transparent 52%,rgba(0,0,0,.5) 100%)}
+body.fx-est #fx{opacity:.16}
+@media(prefers-reduced-motion:no-preference){
+ body.fx-pv::before{animation:pvp 2.6s ease-in-out infinite}
+ @keyframes pvp{50%{box-shadow:inset 0 0 140px 26px rgba(166,50,31,.8)}}
+ body.fx-est #fx{animation:noise .6s steps(4) infinite}
+ @keyframes noise{25%{background-position:-30px 18px}50%{background-position:22px -34px}75%{background-position:-14px -8px}}
+ body.fx-est .attr .lab,body.fx-est .card>.lab{animation:jit 3.4s steps(1) infinite}
+ @keyframes jit{0%,90%,100%{transform:none}93%{transform:translate(2px,-1px)}96%{transform:translate(-2px,1px)}}
+ .tremor{animation:shake .5s}
+}
+@media(prefers-reduced-motion:reduce){.top h1,.radio i,.slots i.ov{animation:none}}
+
+/* abertura com o GIF */
+#splash{position:fixed;inset:0;z-index:100;background:#050504;color:#d9d2b9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px;text-align:center;cursor:pointer;transition:opacity .5s}
+#splash.out{opacity:0;pointer-events:none}
+#splash img{width:min(92vw,460px);height:auto;image-rendering:pixelated;border:2px solid #2b291f;border-radius:6px}
+#splash .sp-t{font:900 42px var(--disp);letter-spacing:.2em;margin:14px 0 0;animation:glitch 3s infinite}
+#splash .sp-s{margin:0;letter-spacing:.24em;text-transform:uppercase;font-size:12px;color:#8f8870}
+#splash small{margin-top:18px;opacity:.55;letter-spacing:.2em;text-transform:uppercase;font-size:11px;animation:blink 1.6s steps(1) infinite}
+
+/* Condições de RP (tags + efeitos visuais na ficha e tela) */
+.cond-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.ctag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:5px;border:1.5px solid var(--line);background:var(--bg);text-transform:uppercase;letter-spacing:.05em}
+.ctag button{min-height:18px;padding:0 4px;border:0;background:none;color:inherit;font-size:13px;line-height:1}
+.ctag.ct-sangrando,.ov-c.ct-sangrando{border-color:#b32018;background:#b32018;color:#fff}
+.ctag.ct-infectado,.ov-c.ct-infectado{border-color:#537a24;background:#44681c;color:#e6ffbe}
+.ctag.ct-exausto,.ov-c.ct-exausto{border-color:#666257;background:#4c4940;color:#e8e3d2}
+.ctag.ct-fraturado,.ov-c.ct-fraturado{border-color:#c26415;background:#9c4d0f;color:#fff0d9}
+.ctag.ct-envenenado,.ov-c.ct-envenenado{border-color:#743391;background:#5d2578;color:#f3d6ff}
+.ctag.ct-panico,.ov-c.ct-panico{border-color:#2c5e8a;background:#1e4568;color:#d6eeff}
+.status-card.sc-sangrando{border-color:#b32018;box-shadow:inset 0 0 24px rgba(179,32,24,.18)}
+.status-card.sc-infectado{border-color:#5b8f29;box-shadow:inset 0 0 24px rgba(91,143,41,.2)}
+.status-card.sc-fraturado{border-style:dashed;border-color:#c26415}
+.status-card.sc-envenenado{border-color:#7c389c;box-shadow:inset 0 0 24px rgba(124,56,156,.2)}
+.status-card.sc-panico{border-color:#3a7ca5}
+body.fx-c-sangrando::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:38;box-shadow:inset 0 0 110px 14px rgba(165,24,18,.6)}
+body.fx-c-infectado::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:38;box-shadow:inset 0 0 100px 10px rgba(80,130,30,.42)}
+body.fx-c-envenenado::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:38;box-shadow:inset 0 0 105px 12px rgba(118,48,150,.45)}
+body.fx-c-exausto .w{filter:saturate(.45) contrast(.92)}
+body.fx-c-panico::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:38;box-shadow:inset 0 0 90px 8px rgba(32,72,112,.45)}
+@media(prefers-reduced-motion:no-preference){
+ body.fx-c-sangrando::before{animation:pvp 2s ease-in-out infinite}
+ body.fx-c-panico .card>.lab{animation:jit 1.8s steps(1) infinite}
+ body.fx-c-envenenado .status-card>.lab{animation:jit 4s steps(1) infinite}
+}
+
+/* Tempo e Clima (estética dinâmica) */
+.env-now{font-size:13px;padding:6px 8px;border:1.5px dashed var(--line);border-radius:6px;text-align:center;margin:6px 0}
+body[data-tod="dawn"] .top{background:linear-gradient(180deg,rgba(230,145,85,.22),transparent 85%);border-radius:10px 10px 0 0}
+body[data-tod="dusk"] .top{background:linear-gradient(180deg,rgba(210,88,42,.28),rgba(130,52,85,.12) 60%,transparent);border-radius:10px 10px 0 0}
+body[data-tod="dusk"]{--acc:#d96b27}
+body[data-tod="night"]{
+ --bg:#0d1016;--card:#151922;--ink:#d6dce8;--dim:#848fa3;--line:#465066;
+ --acc:#d9a243;--gold:#f0c24a;--red:#e8664f;--ok:#7ec068;--grain:rgba(160,185,230,.04);color-scheme:dark}
+body[data-tod="night"] .top{background:linear-gradient(180deg,rgba(36,56,96,.38),transparent 85%);border-radius:10px 10px 0 0}
+body[data-tod="night"] .sky{stroke:#a8b8d6}
+#wx{position:fixed;inset:0;pointer-events:none;z-index:37;opacity:0;transition:opacity .6s}
+body[data-wx="nevoa"] #wx{opacity:1;background:radial-gradient(ellipse at 25% 20%,rgba(215,222,226,.22),transparent 60%),radial-gradient(ellipse at 80% 75%,rgba(195,205,212,.2),transparent 58%),linear-gradient(180deg,rgba(180,190,196,.14),rgba(180,190,196,.04))}
+body[data-wx="chuva"] #wx{opacity:.42;background-image:repeating-linear-gradient(108deg,transparent 0 18px,rgba(140,180,220,.42) 18px 19.5px,transparent 19.5px 38px);background-size:200px 200px}
+body[data-wx="tempestade"] #wx{opacity:.58;background-image:repeating-linear-gradient(112deg,transparent 0 12px,rgba(155,195,235,.55) 12px 14px,transparent 14px 28px);background-size:220px 220px}
+body[data-wx="cinzas"] #wx{opacity:.55;background-image:radial-gradient(circle,rgba(220,165,110,.5) 1px,transparent 1.6px),radial-gradient(circle,rgba(180,170,155,.35) 1.5px,transparent 2.2px);background-size:74px 74px,118px 118px;background-position:0 0,30px 45px}
+body[data-wx="cinzas"] .top{background:linear-gradient(180deg,rgba(110,92,76,.28),transparent 85%)}
+@media(prefers-reduced-motion:no-preference){
+ body[data-wx="chuva"] #wx{animation:wxrain .65s linear infinite}
+ body[data-wx="tempestade"] #wx{animation:wxrain .42s linear infinite,wxflash 9s infinite}
+ body[data-wx="cinzas"] #wx{animation:wxash 11s linear infinite}
+ @keyframes wxrain{from{background-position:0 0}to{background-position:-60px 200px}}
+ @keyframes wxash{from{background-position:0 0,30px 45px}to{background-position:55px 148px,-25px 163px}}
+ @keyframes wxflash{0%,91%,94%,100%{background-color:transparent}92%{background-color:rgba(215,232,255,.18)}93%{background-color:transparent}93.5%{background-color:rgba(215,232,255,.1)}}
+}
+
+/* ===== v21: Canvas FX realista (chuva no vidro, raios, veias, sangue, esporos) + Saciado ===== */
+#fx-cv{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:37}
+#wx{display:none!important}
+
+/* Atmosfera avançada por clima e hora do dia */
+body[data-tod="night"] .top{box-shadow:0 12px 38px -12px rgba(45,82,155,.35)}
+body[data-wx="chuva"] .card,body[data-wx="tempestade"] .card{box-shadow:0 4px 18px rgba(10,18,28,.16)}
+body[data-wx="tempestade"]{--grain:rgba(130,170,210,.06)}
+body[data-wx="tempestade"] .top{background:linear-gradient(180deg,rgba(28,44,68,.46),transparent 85%);border-radius:10px 10px 0 0}
+body[data-wx="nevoa"] .top{background:linear-gradient(180deg,rgba(190,202,208,.28),transparent 85%);border-radius:10px 10px 0 0}
+body[data-wx="cinzas"] .card{box-shadow:inset 0 0 28px rgba(95,65,42,.12)}
+
+/* Efeitos profundos de condições de RP */
+body.fx-c-sangrando::before{box-shadow:inset 0 0 135px 22px rgba(155,14,12,.72)}
+body.fx-c-infectado::after{box-shadow:inset 0 0 120px 18px rgba(72,135,24,.56)}
+body.fx-c-infectado .status-card{border-color:#5b9928;box-shadow:inset 0 0 36px rgba(90,165,32,.3),0 0 20px -4px rgba(90,165,32,.45)}
+body.fx-c-envenenado::after{box-shadow:inset 0 0 125px 20px rgba(120,42,160,.58)}
+body.fx-c-envenenado .status-card{border-color:#8a3ab5;box-shadow:inset 0 0 36px rgba(135,55,185,.28),0 0 20px -4px rgba(135,55,185,.4)}
+body.fx-c-exausto::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:38;background:linear-gradient(180deg,rgba(8,7,5,.58) 0%,transparent 24%,transparent 76%,rgba(8,7,5,.62) 100%)}
+body.fx-c-exausto .w{filter:saturate(.38) contrast(.9) brightness(.94)}
+body.fx-c-fraturado::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:38;box-shadow:inset 0 0 95px 8px rgba(195,88,20,.42)}
+body.fx-c-panico .w{transition:filter .3s}
+@media(prefers-reduced-motion:no-preference){
+ body.fx-c-sangrando::before{animation:hb 1.4s ease-in-out infinite}
+ @keyframes hb{0%,100%{box-shadow:inset 0 0 110px 14px rgba(150,14,12,.52)}15%{box-shadow:inset 0 0 165px 32px rgba(175,18,14,.84)}30%{box-shadow:inset 0 0 115px 16px rgba(150,14,12,.58)}45%{box-shadow:inset 0 0 155px 28px rgba(175,18,14,.78)}}
+ body.fx-c-exausto::after{animation:blinkeye 6.5s ease-in-out infinite}
+ @keyframes blinkeye{0%,100%{opacity:.78}50%{opacity:1}}
+ body.fx-c-infectado .status-card{animation:bio 3.2s ease-in-out infinite}
+ @keyframes bio{50%{box-shadow:inset 0 0 46px rgba(110,200,38,.42),0 0 28px -2px rgba(110,200,38,.6)}}
+ body.fx-c-panico .card>.lab{animation:jit 1.3s steps(1) infinite}
+}
+
+/* ===== v22: zero conflito de camadas (Canvas unificado), botão FX áudio, e Afetos Morto/Desaparecido ===== */
+/* Remove sobreposição de ::before/::after conflitantes: todas as vinhetas agora rodam em camadas no Canvas #fx-cv */
+body.fx-pv::before,body.fx-fome::after,
+body.fx-c-sangrando::before,body.fx-c-infectado::after,
+body.fx-c-envenenado::after,body.fx-c-exausto::after,
+body.fx-c-fraturado::before,body.fx-c-panico::before{display:none!important;content:none!important}
+
+/* Botão discreto de áudio FX sincronizado */
+.fxs{position:fixed;right:12px;bottom:12px;z-index:30;min-height:34px;padding:4px 9px;display:flex;align-items:center;gap:5px;font-size:11px;letter-spacing:.1em;border-radius:17px;opacity:.78}
+.fxs.on{background:var(--ink);color:var(--bg);border-color:var(--ink);opacity:.95}
+/* Luz de lanterna sutil à noite acompanhando toque/mouse */
+#nlight{position:fixed;inset:0;pointer-events:none;z-index:34;opacity:0;transition:opacity .7s;
+ background:radial-gradient(circle 250px at var(--lx,50%) var(--ly,32%),rgba(255,216,142,.085),rgba(255,198,110,.025) 45%,transparent 74%)}
+body[data-tod="night"] #nlight{opacity:1}
+
+/* Céu vivo atrás dos prédios no topo */
+.top{transition:background .8s,box-shadow .5s}
+.sky-cel{opacity:1}
+.sky-sun{display:none;stroke:none}
+.sky-sun.dawn{fill:rgba(244,162,92,.48)}
+.sky-sun.dusk{fill:rgba(224,96,48,.52)}
+.sky-night{display:none}
+.sky-moon{fill:#e4ecfa;stroke:none;opacity:.82}
+.sky-night .st{fill:#e4ecfa;stroke:none;opacity:.72}
+body[data-tod="dawn"] .sky-sun.dawn,body[data-tod="dusk"] .sky-sun.dusk{display:block}
+body[data-tod="night"] .sky-night{display:block}
+body.wx-bolt .top{background:linear-gradient(180deg,rgba(205,232,255,.55),rgba(130,185,245,.2) 65%,transparent)!important;box-shadow:0 0 36px rgba(175,220,255,.35)}
+body.wx-bolt .sky{filter:drop-shadow(0 0 6px rgba(210,236,255,.75))}
+@media(prefers-reduced-motion:no-preference){
+ body[data-tod="night"] .sky-night .st{animation:twk 3.6s ease-in-out infinite}
+ body[data-tod="night"] .sky-night .st.s2{animation-delay:1.8s}
+ @keyframes twk{50%{opacity:.22}}
+ body[data-tod="dawn"] .sky-sun.dawn,body[data-tod="dusk"] .sky-sun.dusk{animation:sunglow 6s ease-in-out infinite}
+ @keyframes sunglow{50%{opacity:.72;transform:scale(1.04)}}
+}
+
+/* Corte cinematográfico de Virar o Dia */
+.daycut{position:fixed;inset:0;z-index:110;background:radial-gradient(ellipse at 50% 45%,rgba(28,22,16,.94),rgba(5,4,3,.98));
+ color:#ebe3c8;display:grid;place-items:center;padding:24px;text-align:center;cursor:pointer;animation:dcIn .45s ease-out both;transition:opacity .5s}
+.daycut.out{opacity:0;pointer-events:none}
+.dc-in{display:flex;flex-direction:column;align-items:center;gap:8px}
+.dc-in small{font:700 11px var(--mono);letter-spacing:.38em;color:#9b9276}
+.dc-in b{font:900 clamp(54px,16vw,84px)/.92 var(--disp);letter-spacing:.14em;color:#f4d384;text-shadow:0 0 28px rgba(224,166,62,.42);animation:dcTxt 2.5s ease-out both}
+.dc-in i{display:block;width:120px;height:2px;background:linear-gradient(90deg,transparent,#e0a63e,transparent);margin:4px 0}
+.dc-in span{font:700 13px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:#d6cdb2}
+@keyframes dcIn{from{opacity:0}}
+@keyframes dcTxt{0%{opacity:0;transform:scale(.92);letter-spacing:.28em}22%{opacity:1;transform:scale(1);letter-spacing:.14em}100%{opacity:1;transform:scale(1.03);letter-spacing:.16em}}
+
+/* Tela dramática: PV 0 (Abatido) & Estabilidade 0 (Em colapso) */
+body.fx-down .w{filter:grayscale(.82) contrast(1.12) brightness(.9)}
+body.fx-colapso .card{border-color:rgba(166,50,31,.75)}
+@media(prefers-reduced-motion:no-preference){
+ body.fx-colapso h1,body.fx-colapso .card>.lab{animation:rgbglitch 4.2s steps(1) infinite}
+ @keyframes rgbglitch{0%,86%,100%{text-shadow:none;transform:none}88%{text-shadow:2.5px 0 #ff3b30,-2.5px 0 #38d6ff;transform:translateX(1.5px)}90%{text-shadow:-2.5px 0 #ff3b30,2.5px 0 #38d6ff;transform:translateX(-1.5px)}92%{text-shadow:none;transform:none}}
+}
+
+/* ===== v24: reações automáticas na foto (CSS puro, sem editar imagens), estágios de infecção, blink exausto e tontura veneno ===== */
+.ph{transition:filter .55s ease,border-color .4s ease,box-shadow .4s ease}
+
+/* Reações visuais automáticas direto na foto .jpg que já existe */
+.status-card.sc-infectado .ph{filter:hue-rotate(36deg) saturate(.72) contrast(1.12);border-color:#5b9928;box-shadow:0 0 14px rgba(95,180,35,.45)}
+.status-card.sc-inf-3 .ph{filter:hue-rotate(48deg) saturate(.6) contrast(1.25) brightness(.9);border-color:#88d636;box-shadow:0 0 22px rgba(135,235,55,.65)}
+.status-card.sc-sangrando .ph{filter:contrast(1.12) saturate(1.18);border-color:#b32018;box-shadow:0 0 14px rgba(185,22,18,.5)}
+.status-card.sc-envenenado .ph{filter:hue-rotate(-32deg) saturate(1.12) contrast(1.06);border-color:#8a3ab5;box-shadow:0 0 14px rgba(138,52,190,.48)}
+.status-card.sc-exausto .ph{filter:saturate(.28) brightness(.84) contrast(.92);border-color:#5a564c}
+.status-card.sc-panico .ph{filter:saturate(.52) contrast(1.28) brightness(.88);border-color:#3a7ca5;box-shadow:0 0 14px rgba(58,124,165,.45)}
+.status-card.sc-fraturado .ph{border-color:#c26415;box-shadow:0 0 12px rgba(194,100,21,.42)}
+.status-card.sc-down .ph{filter:grayscale(1) contrast(1.22) brightness(.72)!important;border-color:#8f1814!important}
+
+/* Exausto: piscada lenta com breve desfoque real da ficha */
+.w{transition:filter .42s ease}
+body.fx-blink .w{filter:saturate(.34) contrast(.88) brightness(.86) blur(2.2px)}
+
+/* Envenenado: balanço sutil de tontura no card de status */
+@media(prefers-reduced-motion:no-preference){
+ body.fx-c-envenenado .status-card{animation:nausea 5.5s ease-in-out infinite}
+ @keyframes nausea{0%,100%{transform:none}33%{transform:rotate(.42deg) translateX(1.2px)}66%{transform:rotate(-.42deg) translateX(-1.2px)}}
+ body.fx-inf-3 .status-card{animation:bio3 2.1s ease-in-out infinite}
+ @keyframes bio3{50%{box-shadow:inset 0 0 56px rgba(130,235,45,.48),0 0 34px -2px rgba(130,235,45,.75)}}
+}
+@media(prefers-reduced-motion:reduce){body.fx-blink .w{filter:none!important}}
+
+/* ===== v25: sistema de sono, privação severa, acampamento e turno de vigília ===== */
+.attr.wide{grid-column:1 / -1}
+.tag.sleep{border-color:#5d84c4;color:#6d96d8;font-weight:700}
+.over-rp.sleep-rp{border-color:#6284c4;color:#8aaae0}
+
+/* Reação automática na foto para sono baixo / virado */
+.status-card.sc-sono-1 .ph{filter:saturate(.6) brightness(.9)}
+.status-card.sc-sono-2 .ph{filter:saturate(.22) contrast(1.14) brightness(.76);border-color:#4f6694;box-shadow:0 0 14px rgba(79,102,148,.45)}
+
+/* Micro-cochilo pesado quando Sono = 0 */
+body.fx-blink-hard .w{filter:saturate(.22) contrast(.85) brightness(.72) blur(4.2px)}
+@media(prefers-reduced-motion:reduce){body.fx-blink-hard .w{filter:none!important}}
+
+/* Corte cinematográfico de Acampamento / Descanso */
+.daycut.restcut{background:radial-gradient(ellipse at 50% 42%,rgba(20,30,52,.95),rgba(5,7,13,.98))}
+.daycut.restcut .dc-in b{color:#b6d2ff;text-shadow:0 0 28px rgba(105,155,235,.48)}
+.daycut.restcut .dc-in i{background:linear-gradient(90deg,transparent,#7aa6ea,transparent)}
+.dc-v{font:italic 700 12px var(--mono);letter-spacing:.14em;color:#9eb3d6;margin-top:4px}
+
+/* ===== v26: Monitor Cardíaco ECG, Modo Apagão (Lanterna Real), Cenas ao Vivo, Cronômetro de Pressão e Sonhos/Vigília ===== */
+
+/* Monitor Cardíaco (ECG) ao vivo no card de Status */
+.ecg{display:flex;align-items:center;gap:10px;clear:both;margin:8px 0 4px;padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;background:rgba(8,10,8,.86);color:#7ae068;box-shadow:inset 0 0 14px rgba(0,0,0,.65)}
+.ecg svg{flex:1;height:28px;min-width:0;overflow:visible}
+.ecg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ecg-bg{stroke:currentColor;stroke-width:1.4;opacity:.16}
+.ecg-ln{stroke:currentColor;stroke-width:2.2;stroke-dasharray:62 190;filter:drop-shadow(0 0 4px currentColor)}
+.ecg-m{text-align:right;line-height:1;flex:none}
+.ecg-m b{display:block;font:900 22px/1 var(--disp);letter-spacing:.08em}
+.ecg-m span{font:700 8.5px var(--mono);letter-spacing:.12em;opacity:.78;text-transform:uppercase}
+.ecg-warn{color:#f09c38}.ecg-crit{color:#ff453a}.ecg-inf{color:#94f03c}.ecg-ven{color:#c978f2}.ecg-slow{color:#7ba4e0}.ecg-dead{color:#e03428;border-color:#a81c16}
+.ecg-dead .ecg-ln{stroke-dasharray:none;opacity:.92}
+@media(prefers-reduced-motion:no-preference){
+ .ecg:not(.ecg-dead) .ecg-ln{animation:ecgMove var(--ecg-s,2.4s) linear infinite}
+ @keyframes ecgMove{from{stroke-dashoffset:252}to{stroke-dashoffset:0}}
+ .ecg-crit .ecg-m b{animation:blink .65s steps(1) infinite}
+}
+
+/* Modo Apagão: escuridão total com feixe real de lanterna seguindo o dedo/mouse */
+body.fx-blackout #nlight{opacity:1!important;z-index:41;transition:opacity .45s;
+ background:radial-gradient(circle 190px at var(--lx,50%) var(--ly,45%),
+  rgba(255,226,162,.05) 0%,
+  rgba(255,210,130,.02) 48%,
+  rgba(3,4,8,.82) 76%,
+  rgba(2,2,5,.965) 100%)!important}
+@media(prefers-reduced-motion:no-preference){
+ body.fx-blackout #nlight{animation:torchflk 7.5s steps(1) infinite}
+ @keyframes torchflk{0%,93%,100%{opacity:1}94%{opacity:.86}95%{opacity:1}96.5%{opacity:.9}}
+}
+
+/* Cronômetro de tensão no topo da tela */
+body.has-tbar .w{padding-top:50px}
+.tbar{position:fixed;top:0;left:0;right:0;z-index:80;background:rgba(16,8,8,.95);color:#ffe2dc;border-bottom:2px solid #c9241b;box-shadow:0 4px 20px rgba(175,20,16,.38)}
+.tb-in{max-width:560px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:6px 14px;font:700 12px var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.tb-in i{font-style:normal;color:#ff453a;animation:blink 1s steps(1) infinite}
+.tb-in b{font:900 24px/1 var(--disp);letter-spacing:.12em;color:#ffd76a}
+.tbar s{display:block;height:3px;background:linear-gradient(90deg,#ff453a,#ffd76a);transition:width .25s linear;text-decoration:none}
+.tbar.urg{background:rgba(48,8,8,.97);border-bottom-color:#ff453a}
+.tbar.urg .tb-in b{color:#ff5e4d;animation:blink .5s steps(1) infinite}
+.tbar.done{background:#7d120e}.tbar.done .tb-in b{color:#fff}
+
+/* Card de Cenas ao Vivo no painel do mestre */
+.live-card{border-color:var(--red)}
+
+/* Overlays de Cenas ao Vivo (Transmissão EAS, Capítulo, Alarme, Sussurro Secreto) */
+.lev{position:fixed;inset:0;z-index:115;display:grid;place-items:center;padding:22px;text-align:center;cursor:pointer;animation:dcIn .35s ease-out both;transition:opacity .48s}
+.lev.out{opacity:0;pointer-events:none}
+
+.lev-eas{background:rgba(6,8,6,.95);color:#b7f5a6}
+.lev-eas::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.32) 0 2px,transparent 2px 4px)}
+.lev-box{position:relative;z-index:1;width:min(100%,460px);border:3px double #7ee868;border-radius:8px;padding:18px 16px;background:rgba(10,22,12,.92);box-shadow:0 0 36px rgba(90,220,80,.22),inset 0 0 24px rgba(0,0,0,.7)}
+.eas-hd{display:flex;align-items:center;justify-content:center;gap:10px;font:900 26px/1 var(--disp);letter-spacing:.18em;color:#ffd466;border-bottom:2px dashed #5aa852;padding-bottom:10px;margin-bottom:12px}
+.eas-hd i{font-style:normal;color:#ff453a;font-size:14px;animation:blink .7s steps(1) infinite}
+.eas-msg{margin:0;font:700 15px/1.55 var(--mono);text-align:left;min-height:3.2em;white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 0 8px rgba(110,255,110,.45)}
+.lev-box small{display:block;margin-top:14px;font:700 10px var(--mono);letter-spacing:.22em;opacity:.6}
+
+.lev-chap{background:radial-gradient(ellipse at 50% 48%,rgba(26,22,16,.96),rgba(4,4,4,.99));color:#efe7cc}
+.lev-chap .dc-in b{color:#f5d78c;font-size:clamp(42px,13vw,74px);text-shadow:0 0 32px rgba(224,166,62,.45)}
+
+.lev-siren{background:radial-gradient(ellipse at center,rgba(45,6,6,.88),rgba(12,2,2,.97));color:#ffdad4}
+.siren-box{border-color:#ff453a;background:rgba(44,6,6,.9);box-shadow:0 0 50px rgba(225,30,24,.45)}
+.siren-box small{margin-top:0;margin-bottom:6px;color:#ff8678;opacity:1;letter-spacing:.28em}
+.siren-box b{display:block;font:900 clamp(38px,12vw,60px)/1 var(--disp);letter-spacing:.14em;color:#ff5442;text-shadow:0 0 20px rgba(255,60,40,.6)}
+.siren-box p{margin:10px 0 0;font:700 14px/1.45 var(--mono);color:#ffe4de}
+
+.lev-whisp{background:radial-gradient(ellipse at center,rgba(12,14,22,.82),rgba(4,5,9,.94));color:#cad7ed}
+.whisp-in{max-width:440px;padding:20px}
+.whisp-in small{display:block;font:700 10px var(--mono);letter-spacing:.34em;color:#7e92b5;margin-bottom:12px}
+.whisp-in q{display:block;quotes:none;font:italic 700 clamp(20px,6vw,28px)/1.35 var(--mono);color:#dce7fa;text-shadow:0 0 18px rgba(130,165,230,.55);animation:whispFloat 5s ease-out both}
+@keyframes whispFloat{0%{opacity:0;filter:blur(6px);transform:scale(.95)}18%{opacity:1;filter:blur(0);transform:scale(1)}85%{opacity:.95;filter:blur(0)}100%{opacity:0;filter:blur(4px);transform:translateY(-10px)}}
+
+/* Cortes de Vigília & Pesadelo no Acampamento */
+.daycut.watchcut{background:radial-gradient(ellipse at 50% 42%,rgba(28,34,42,.96),rgba(6,8,10,.99))}
+.daycut.watchcut .dc-in b{color:#cfd9e6;text-shadow:0 0 22px rgba(155,175,205,.35)}
+.daycut.dreamcut{background:radial-gradient(ellipse at 50% 42%,rgba(48,12,18,.96),rgba(8,3,5,.99))}
+.daycut.dreamcut .dc-in b{color:#ff7e72;text-shadow:0 0 28px rgba(220,40,36,.52)}
+.daycut.dreamcut .dc-in i{background:linear-gradient(90deg,transparent,#e0483e,transparent)}
+.daycut.dreamcut .dc-v{color:#f0a8a2}
+
+@media(prefers-reduced-motion:reduce){.ecg-ln,.tbar i,.eas-hd i,.whisp-in q,body.fx-blackout #nlight{animation:none!important}}
+
+/* ===== v27: Sistema de Sono 2.0 (horas acordado, delírio, item fantasma, estimulante, fogueira, turnos e emboscada) ===== */
+.sl-meta{font-style:normal;font-size:9.5px;letter-spacing:.06em;opacity:.8;margin-left:4px;padding:1px 5px;border-radius:4px;background:rgba(98,132,196,.16);color:#7ea2e0}
+body.fx-stim .sl-meta{background:rgba(240,194,74,.2);color:var(--gold)}
+body.fx-sono-2 .sl-meta,body.fx-sono-3 .sl-meta{background:rgba(166,50,31,.22);color:var(--red)}
+.over-rp.stim-rp{border-color:var(--gold);color:var(--gold)}
+
+/* Paranoia de texto + Item Fantasma na mochila (privação severa) */
+.hall-gl{color:var(--red)!important;letter-spacing:.18em!important;text-shadow:2px 0 #ff3b30,-2px 0 #58c4ff;animation:jit .22s steps(2) infinite}
+.it-ghost{border-style:dotted!important;border-color:#6d88b8!important;border-left-color:#8aaae0!important;background:linear-gradient(135deg,rgba(80,105,155,.14),var(--card))!important;opacity:.76;cursor:pointer;user-select:none;animation:ghostPulse 3.6s ease-in-out infinite}
+.it-ghost .ico{stroke:#8aaae0;opacity:.8}
+.it-ghost.ghost-poof{opacity:0!important;transform:scale(1.06) translateY(-10px)!important;filter:blur(6px)!important;transition:all .26s ease!important}
+@keyframes ghostPulse{0%,100%{opacity:.62;filter:blur(.3px)}50%{opacity:.88;filter:blur(0)}}
+
+/* Corte vermelho de Sono Interrompido (Perigo na madrugada) */
+.daycut.ambushcut{background:radial-gradient(ellipse at 50% 45%,rgba(70,8,8,.96),rgba(10,2,2,.99))}
+.daycut.ambushcut .dc-in b{color:#ff5442;font-size:clamp(38px,11vw,64px);text-shadow:0 0 30px rgba(255,60,40,.65)}
+.daycut.ambushcut .dc-in i{background:linear-gradient(90deg,transparent,#ff453a,transparent)}
+.daycut.ambushcut .dc-v{color:#ffd2cc}
+
+@media(prefers-reduced-motion:reduce){.it-ghost,.hall-gl{animation:none!important}}
+

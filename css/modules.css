@@ -1,0 +1,123 @@
+/* Sinal Morto (v30) — Módulos: dados 3D, mapa, caderno de notas, afetos e acampamento */
+/* Dados */
+.dice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dice button{display:flex;flex-direction:column;align-items:center;min-height:74px;justify-content:center}
+.dice b{font:900 30px var(--disp)}.dice .noise{border-color:var(--red);color:var(--red)}
+.roll{position:fixed;inset:0;z-index:50;background:rgba(10,9,6,.88);display:grid;place-items:center;text-align:center;color:#eee6cc;padding:20px}
+.roll>div{display:grid;justify-items:center}
+.roll svg{grid-area:1/1;width:220px;height:220px;fill:none;stroke:#e0a63e;stroke-width:1.5;stroke-linejoin:round;animation:spin .45s linear infinite}
+.roll b{grid-area:1/1;align-self:center;font:900 72px var(--disp);text-shadow:0 0 12px #000,0 0 4px #000}
+.roll.done svg{animation:pop .35s ease-out;opacity:.45}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{from{transform:scale(1.3)}}
+/* Mapa */
+#mapbox{overflow:auto;max-height:65vh;border:2px solid var(--line);border-radius:10px;margin:8px 0}
+.map{position:relative}.map img{width:100%;display:block}
+button.pin,b.pin{position:absolute;transform:translate(-50%,-100%);background:none;border:0;padding:0;min-height:0;display:flex;flex-direction:column-reverse;align-items:center}
+.pin i{width:20px;height:20px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--c);border:2px solid #fff;box-shadow:0 1px 4px #000;margin-top:2px;margin-bottom:4px}
+.pin span{background:var(--c);color:#fff;font-size:11px;border-radius:4px;padding:0 5px;white-space:nowrap}
+.sw{width:40px;min-width:40px;height:40px;border-radius:50%!important}.sw.sel{outline:3px solid var(--ink)}
+.dot{width:14px;height:14px;border-radius:50%;flex:none}
+@media(prefers-reduced-motion:reduce){.roll svg{animation:none!important}}
+.roll canvas{grid-area:auto;width:min(92vw,420px);height:auto}
+.roll>div{display:flex;flex-direction:column;align-items:center}
+.roll b{min-height:80px;line-height:1}.roll.done b{animation:pop .4s ease-out}
+.roll strong{font:900 30px var(--disp);letter-spacing:.14em;text-transform:uppercase}
+.roll .who-r{font:900 26px var(--disp);letter-spacing:.12em;margin:0}.roll small{opacity:.6;margin-top:12px}
+.roll.crit b,.roll.crit strong{color:#ffd76a;text-shadow:0 0 24px #e0a63e}
+.roll.fail b,.roll.fail strong{color:#ff6b55}.roll.fail{animation:shake .5s}
+@keyframes shake{20%,60%{transform:translateX(-12px)}40%,80%{transform:translateX(12px)}}
+@media(prefers-reduced-motion:reduce){.roll,.roll b{animation:none!important}}
+
+.roll canvas{width:min(96vw,440px)}
+.pin i{width:30px;height:30px;border-radius:50%;transform:none;display:grid;place-items:center}
+.pin svg,.syms svg,.dot svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.pin svg{width:18px;height:18px;color:#fff}
+.syms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0}
+.syms button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:10px;letter-spacing:0}
+.syms svg{width:24px;height:24px}.syms .on{background:var(--ink);color:var(--bg)}
+.dot{width:28px;height:28px;display:grid;place-items:center;color:#fff}.dot svg{width:17px;height:17px}
+
+/* mapa */
+.map img{filter:sepia(.28) contrast(1.04) saturate(.9)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .map img{filter:sepia(.3) brightness(.72) contrast(1.1)}}
+:root[data-theme="dark"] .map img{filter:sepia(.3) brightness(.72) contrast(1.1)}
+.pin.horda i{animation:hpulse 1.5s ease-out infinite}
+@keyframes hpulse{0%{box-shadow:0 0 0 0 var(--c)}100%{box-shadow:0 0 0 16px transparent}}
+.chips .sti{margin-right:4px}
+.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px;font-size:11px;color:var(--dim)}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend .dot{width:20px;height:20px}.legend .dot svg{width:12px;height:12px}
+
+/* dados: ícone de atributo e crítico */
+.dice button .sti{width:20px;height:20px;margin-bottom:2px}
+.cod .ai{width:30px;height:30px;display:grid;place-items:center;border:2px solid var(--line);border-radius:8px;flex:none}
+.cod .ai .sti{width:18px;height:18px;vertical-align:0}
+.roll.crit{box-shadow:inset 0 0 160px rgba(255,205,90,.55)}
+.roll.fail{box-shadow:inset 0 0 160px rgba(255,60,40,.45)}
+.top .sub{letter-spacing:.16em;font-size:11px}
+.attr .lab{letter-spacing:.05em;font-size:10.5px;white-space:nowrap}
+.attr .row{gap:4px}
+
+.syms.icos{grid-template-columns:repeat(5,minmax(0,1fr));max-height:230px;overflow-y:auto;padding:2px}
+.syms.icos svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.syms.icos span{font-size:9px;overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
+
+/* Caderno de pistas e notas */
+.nota-card.done{opacity:.62;border-style:dashed}
+.nota-card.done b,.nota-card.done .nota-b{text-decoration:line-through}
+.nota-b{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px}
+.nchk{width:30px;min-width:30px;height:30px;min-height:30px;padding:0;border-radius:6px;font-size:16px;line-height:1;flex:none}
+.mini-b{min-height:30px;padding:2px 8px;font-size:11px}
+
+/* Badge vermelho discreto na aba Afetos */
+.tabs .bdg.rdot{min-width:9px;width:9px;height:9px;padding:0;top:6px;right:8px;background:var(--red);box-shadow:0 0 8px var(--red)}
+
+/* Cards de Afeto: Vivo / Desaparecido / Morto */
+.af-card{overflow:hidden;transition:border-color .35s,filter .35s,background .35s}
+.af-st-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0}
+.af-st-bar button{min-height:34px;padding:2px 6px;font-size:11px;letter-spacing:.04em}
+.af-st-bar .on.st-vivo{background:var(--ok);border-color:var(--ok);color:#11100c}
+.af-st-bar .on.st-desap{background:#5d6c78;border-color:#5d6c78;color:#fff}
+.af-st-bar .on.st-morto{background:#8f1814;border-color:#8f1814;color:#fff}
+.af-sync{width:100%;min-height:34px;padding:4px 8px;margin:0 0 8px;font-size:11px;border-style:dashed;border-color:var(--red);color:var(--red)}
+
+.af-stamp{position:absolute;right:12px;top:14px;pointer-events:none;font:900 26px/1 var(--disp);letter-spacing:.18em;padding:4px 12px;border-radius:4px;text-transform:uppercase;z-index:2;user-select:none}
+.af-stamp.morto{border:4px double #b32018;color:#c9241b;background:rgba(140,14,10,.14);transform:rotate(-11deg);text-shadow:0 1px 0 rgba(0,0,0,.35);box-shadow:0 0 18px rgba(175,20,16,.28)}
+.af-stamp.desap{border:3px dashed #7f8d99;color:#99a8b5;background:rgba(70,84,96,.18);transform:rotate(6deg);font-size:20px;letter-spacing:.14em}
+
+.af-card.af-morto{border-color:#6e1a16;border-left:6px solid #a81c16;background:linear-gradient(155deg,rgba(90,14,12,.14),var(--card) 42%,rgba(10,8,6,.22));box-shadow:inset 0 0 38px rgba(0,0,0,.36)}
+.af-card.af-morto::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(-45deg,transparent 0 14px,rgba(0,0,0,.04) 14px 15px)}
+.af-card.af-morto .af-nm{text-decoration:line-through;text-decoration-color:#b82018;text-decoration-thickness:2.5px;opacity:.75}
+.af-card.af-morto .af-val{opacity:.58;filter:grayscale(.45)}
+.af-card.af-morto .af-sub{color:#c45048;font-weight:700}
+
+.af-card.af-desap{border-style:dashed;border-color:#687682;border-left:6px solid #7f8d99;background:linear-gradient(160deg,rgba(90,110,126,.14),var(--card) 55%);filter:saturate(.68)}
+.af-card.af-desap .af-nm{font-style:italic;opacity:.82}
+.af-card.af-desap .af-sub{color:#8fa0ae}
+
+@media(prefers-reduced-motion:no-preference){
+ .af-card.af-slam{animation:shake .45s ease-out}
+ .af-card.af-slam .af-stamp{animation:afslam .55s cubic-bezier(.18,.9,.32,1.2) both}
+ @keyframes afslam{0%{opacity:0;transform:scale(2.6) rotate(-24deg)}60%{opacity:1;transform:scale(.92) rotate(-9deg)}100%{opacity:1;transform:scale(1) rotate(-11deg)}}
+ .af-card.af-desap.af-slam .af-stamp{animation:afdesap .7s ease-out both}
+ @keyframes afdesap{0%{opacity:0;transform:scale(1.6) rotate(12deg)}50%{opacity:.4}100%{opacity:1;transform:scale(1) rotate(6deg)}}
+ .af-card.af-desap .af-stamp{animation:afflicker 6s steps(1) infinite}
+ @keyframes afflicker{0%,92%,100%{opacity:.9}94%{opacity:.35}96%{opacity:.85}98%{opacity:.45}}
+}
+
+/* Card de Acampamento no painel do mestre */
+.camp-card{border-color:#4b6799}
+
+/* Turnos de vigília em 3 estados + Fogueira + Interromper sono */
+.camp-roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
+.camp-roles button{display:flex;align-items:center;gap:7px;padding:5px 8px;min-height:44px;text-align:left;text-transform:none;letter-spacing:0;border-radius:10px}
+.camp-roles .mini{width:26px;height:26px;border-radius:50%;object-fit:cover;flex:none;border:1.5px solid var(--line)}
+.camp-roles b{display:block;font-size:12.5px;line-height:1.1;text-transform:uppercase;letter-spacing:.04em}
+.camp-roles small{display:block;font-size:10px;opacity:.78;text-transform:uppercase;letter-spacing:.08em}
+.camp-roles .cr-sleep{border-color:#4b6799}.camp-roles .cr-sleep small{color:#7ea2e0}
+.camp-roles .cr-half{border-color:var(--gold);background:rgba(212,160,23,.14)}.camp-roles .cr-half small{color:var(--gold);font-weight:700}
+.camp-roles .cr-watch{border-color:var(--red);background:rgba(166,50,31,.16)}.camp-roles .cr-watch small{color:var(--red);font-weight:700}
+.chips .fire-on{background:#c24e16!important;border-color:#ff8438!important;color:#fff!important}
+.camp-amb{border-color:var(--red);color:var(--red);white-space:nowrap}
+

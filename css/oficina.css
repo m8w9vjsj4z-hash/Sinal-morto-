@@ -1,0 +1,28 @@
+/* Sinal Morto (v34) — Oficina avançada, especializações, fila e qualidade de munição */
+.it.locked{opacity:.72}
+.of-lv{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:4px;border:1.5px solid var(--gold);color:var(--gold);font-size:10px;letter-spacing:.12em;vertical-align:middle}
+.of-up{border-style:dashed;border-color:var(--gold);color:var(--gold)}
+.of-up:hover{border-style:solid;background:rgba(212,160,23,.12)}
+.of-rep-btn{border-style:dashed;border-color:var(--acc);color:var(--ink);font-size:12px}
+.of-warn{font-size:12px;color:var(--red);border:1.5px dashed var(--red);border-radius:6px;padding:5px 8px;margin:6px 0;font-weight:700}
+.of-int{margin-top:10px;padding-top:8px;border-top:1.5px dashed var(--line)}
+.of-int .bar{height:12px;margin-top:4px}
+.of-int .gold{color:var(--acc);font-weight:700}
+.of-specs{margin-top:8px;padding-top:8px;border-top:1.5px dashed var(--line);display:flex;flex-direction:column;gap:6px}
+.of-spec-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.of-odds{padding:7px 10px;border-radius:8px;border:1.5px solid var(--line);margin:6px 0 8px;font-size:12.5px}
+.of-odds small{display:block;font-size:11px;color:var(--dim);margin-top:2px}
+.of-odds-ok{border-color:var(--ok);background:rgba(74,118,50,.1)}
+.of-odds-ok b:last-child{color:var(--ok)}
+.of-odds-gold{border-color:var(--gold);background:rgba(184,134,11,.1)}
+.of-odds-gold b:last-child{color:var(--acc)}
+.of-odds-red{border-color:var(--red);background:rgba(166,50,31,.1)}
+.of-odds-red b:last-child{color:var(--red)}
+.of-ord-card{border-color:var(--acc)}
+.of-q-card{border-style:dashed;border-color:var(--gold)}
+.tag.ok{border-color:var(--ok);color:var(--ok);font-weight:700}
+.tag.red{border-color:var(--red);color:var(--red);font-weight:700}
+.tag.cal-tag{border-color:var(--ok);background:rgba(74,118,50,.15);color:var(--ok);font-weight:800;letter-spacing:.07em}
+.tag.imp-tag{border-style:dashed;border-color:var(--red);background:rgba(166,50,31,.1);color:var(--red);font-weight:700;letter-spacing:.06em}
+.cod select{min-height:38px}
+.cod .mini{flex:none}

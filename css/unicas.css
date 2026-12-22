@@ -1,0 +1,65 @@
+/* Sinal Morto (v32) — Armas Únicas: emblemas 64x64 multicamada, auras próprias e micro-animações */
+.it.un-u{
+ --ua:var(--uc,var(--gold));
+ border:2px solid var(--ua);
+ border-left-width:5px;
+ box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ua),0 0 22px -4px rgba(var(--ug,184,134,11),.52);
+ background:linear-gradient(135deg,rgba(var(--ug,184,134,11),.11),var(--card) 48%,rgba(var(--ug,184,134,11),.06));
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .it.un-u{--ua:var(--ucd,var(--gold))}}
+:root[data-theme="dark"] .it.un-u{--ua:var(--ucd,var(--gold))}
+
+.it.un-u::after{
+ background:linear-gradient(110deg,transparent 26%,rgba(var(--ug,255,235,175),.26) 50%,transparent 74%);
+}
+
+/* Placa técnica do emblema 64x64 */
+.ico-u{
+ width:56px;height:56px;padding:3px;border-radius:10px;
+ color:var(--ua,var(--gold));stroke:var(--ua,var(--gold));
+ background:radial-gradient(circle at 50% 45%,rgba(var(--ug,184,134,11),.16),rgba(0,0,0,.06) 72%);
+ border:1.5px solid rgba(var(--ug,184,134,11),.45);
+ box-shadow:inset 0 0 12px rgba(var(--ug,184,134,11),.18),0 0 14px -4px rgba(var(--ug,184,134,11),.55);
+ overflow:visible;
+}
+.ico-u .u-bg{stroke:currentColor;stroke-width:1;opacity:.34;fill:none}
+.ico-u .u-fill{fill:currentColor;fill-opacity:.16;stroke:none}
+.ico-u .u-main{stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ico-u .u-det{stroke:currentColor;stroke-width:1.15;opacity:.85;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ico-u .u-pulse{stroke:currentColor;stroke-width:1.5;fill:currentColor;fill-opacity:.38}
+.ico-u .u-spark{stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ico-u .u-gleam{stroke:currentColor;stroke-width:1.4;opacity:.65;stroke-linecap:round}
+.ico-u .u-spin{transform-origin:32px 32px}
+.ico-u .u-sway{transform-origin:32px 14px}
+
+/* Carimbos próprios da arma única */
+.tag.un-badge{
+ border:2px double var(--ua,var(--gold));
+ color:var(--ua,var(--gold));
+ background:rgba(var(--ug,184,134,11),.1);
+ font-weight:800;letter-spacing:.09em;text-transform:uppercase;
+ border-radius:4px;padding:0 6px;transform:rotate(-2deg);
+}
+.tag.un-code{
+ border-color:rgba(var(--ug,184,134,11),.55);
+ color:var(--ua,var(--gold));
+ font-size:10.5px;letter-spacing:.14em;opacity:.88;
+}
+
+@media(max-width:380px){.ico-u{width:46px;height:46px}}
+
+@media(prefers-reduced-motion:no-preference){
+ .ico-u .u-pulse{animation:uPulse 2.4s ease-in-out infinite}
+ .ico-u .u-spark{animation:uSpark 1.7s steps(2) infinite}
+ .ico-u .u-spin{animation:uSpin 14s linear infinite}
+ .ico-u .u-gleam{animation:uGleam 3.2s ease-in-out infinite}
+ .ico-u .u-sway{animation:uSway 4.2s ease-in-out infinite}
+ @keyframes uPulse{0%,100%{opacity:.55;filter:none}50%{opacity:1;filter:drop-shadow(0 0 4px currentColor)}}
+ @keyframes uSpark{0%,62%,100%{opacity:.18}68%,84%{opacity:1;filter:drop-shadow(0 0 4px currentColor)}76%{opacity:.35}}
+ @keyframes uSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+ @keyframes uGleam{0%,60%,100%{opacity:0}78%{opacity:.95}}
+ @keyframes uSway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+}
+@media(prefers-reduced-motion:reduce){
+ .ico-u .u-pulse,.ico-u .u-spark,.ico-u .u-spin,.ico-u .u-gleam,.ico-u .u-sway{animation:none!important}
+}
