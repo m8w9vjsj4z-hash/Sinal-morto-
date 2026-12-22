@@ -26,7 +26,7 @@
  <small>toque para entrar</small>
 </div>
 <div class="w"><header class="top" id="top"></header><div id="app"></div></div>
-<button class="amb" id="amb" aria-label="Som ambiente"><svg class="sti"><use href="#s-mute"/></svg><span></span></button>
+<div id="dock" class="dock" role="toolbar" aria-label="Controles rápidos"><button class="amb" id="amb" aria-label="Som ambiente"><svg class="sti"><use href="#s-mute"/></svg><span>Som</span></button></div>
 <script src="js/config.js"></script>
 <script src="js/db.js"></script>
 <script src="js/crypto.js"></script>
@@ -41,10 +41,13 @@
 <script src="js/map.js"></script>
 <script src="js/notas.js"></script>
 <script src="js/oficina.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/dm.js"></script>
+<script src="js/base.js"></script>
 <script src="js/app.js"></script>
 <script>
 (()=>{const a=document.getElementById("amb"),lab=a.querySelector("span"),ic=a.querySelector("use");
-a.onclick=()=>{const m=SMAMB.cycle();ic.setAttribute("href",m[0]=="off"?"#s-mute":"#s-snd");lab.textContent=m[0]=="off"?"":m[1];a.classList.toggle("on",m[0]!="off")};
+a.onclick=()=>{const m=SMAMB.cycle();ic.setAttribute("href",m[0]=="off"?"#s-mute":"#s-snd");lab.textContent=m[0]=="off"?"Som":m[1];a.classList.toggle("on",m[0]!="off")};
 const s=document.getElementById("splash");let seen=false;try{seen=sessionStorage.getItem("sm-splash")}catch(_){}
 SMRADIO.paint();
 if(seen){s.remove();return}
