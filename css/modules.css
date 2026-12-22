@@ -121,3 +121,76 @@ button.pin,b.pin{position:absolute;transform:translate(-50%,-100%);background:no
 .chips .fire-on{background:#c24e16!important;border-color:#ff8438!important;color:#fff!important}
 .camp-amb{border-color:var(--red);color:var(--red);white-space:nowrap}
 
+
+/* ===== v36: Mapa Tático 2.0 (régua, ocultos, saqueados) ===== */
+.mp-ctrl{margin:6px 0 4px}
+.mp-ctrl button{min-height:36px;padding:4px 9px;font-size:12px}
+.mp-ruler-bar{border-color:var(--acc);padding:8px 10px;margin:6px 0}
+.mp-line{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+.mp-line line{stroke:#ffd76a;stroke-width:.6;stroke-dasharray:1.6 1;filter:drop-shadow(0 0 2px #000)}
+.mp-rdot{position:absolute;transform:translate(-50%,-50%);z-index:5;pointer-events:none;width:20px;height:20px;border-radius:50%;background:#14120c;color:#ffd76a;border:2px solid #ffd76a;font:800 10px/16px var(--mono);text-align:center;box-shadow:0 1px 4px #000}
+.pin.pin-hid{opacity:.72}
+.pin.pin-hid i{border-style:dashed}
+.pin.pin-limpo{opacity:.52;filter:saturate(.45)}
+.pin.pin-perigo i{box-shadow:0 0 0 3px rgba(200,36,24,.55)}
+.mp-done{opacity:.7}
+
+/* ===== v37: Mapa Tático 3.0 (Névoa, Zonas Táticas, Tela Cheia, Zoom Compacto, Clima/Hora, Vasculhar) ===== */
+.mp-mcard{border-color:var(--acc)}
+.mp-sub{margin-top:8px;padding-top:8px;border-top:1.5px dashed var(--line)}
+.mp-ctrl{flex-wrap:wrap;gap:5px}
+.mp-ctrl button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.mp-wrap{position:relative}
+.mp-wrap.fs{
+ position:fixed;inset:0;z-index:55;background:var(--bg);
+ display:flex;flex-direction:column;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));
+}
+.mp-wrap.fs #mapbox{flex:1;max-height:none;margin:6px 0 0}
+#mapbox{position:relative}
+
+/* Etiqueta de hora/clima no canto do mapa + camadas atmosféricas */
+.mp-env{
+ position:sticky;top:6px;left:6px;z-index:12;display:inline-block;
+ margin:6px 0 -28px 6px;padding:2px 7px;border-radius:5px;pointer-events:none;
+ background:rgba(14,14,12,.76);color:#ece4cc;border:1px solid rgba(255,255,255,.18);
+ font:700 10px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase;
+}
+.mp-atmo{position:absolute;inset:0;pointer-events:none;z-index:2;transition:background .6s}
+body[data-tod="dawn"] .mp-atmo{background:linear-gradient(180deg,rgba(240,148,78,.16),rgba(230,170,110,.05))}
+body[data-tod="dusk"] .mp-atmo{background:linear-gradient(180deg,rgba(205,82,42,.2),rgba(95,38,80,.14))}
+body[data-tod="night"] .mp-atmo{
+ background:radial-gradient(circle 160px at var(--gx,50%) var(--gy,50%),rgba(255,216,132,.14) 0%,rgba(14,26,52,.42) 55%,rgba(6,12,26,.64) 100%);
+}
+body[data-wx="nevoa"] .mp-atmo{box-shadow:inset 0 0 80px rgba(205,216,224,.45)}
+body[data-wx="chuva"] .mp-atmo,body[data-wx="tempestade"] .mp-atmo{box-shadow:inset 0 0 70px rgba(32,58,92,.48)}
+body[data-wx="cinzas"] .mp-atmo{box-shadow:inset 0 0 80px rgba(105,74,48,.46)}
+
+/* Névoa de Guerra */
+.mp-fog{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:7}
+.mp-fog.master{opacity:.52}
+
+/* Zonas Táticas */
+.tz{
+ position:absolute;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:5;
+ display:grid;place-items:center;
+ background:radial-gradient(circle,color-mix(in srgb,var(--zc) 38%,transparent),color-mix(in srgb,var(--zc) 12%,transparent) 70%,transparent);
+ border:2px dashed var(--zc);
+}
+.tz.hit{pointer-events:auto;cursor:pointer}
+.tz.sel{border-style:solid;box-shadow:0 0 0 2px #fff}
+.tz.tz-hid{opacity:.68}
+.tz b{font:800 10px var(--mono);color:#fff;background:rgba(12,12,12,.76);padding:1px 5px;border-radius:4px;text-align:center;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+ .tz.tz-horda{animation:tzp 2.4s ease-in-out infinite}
+ @keyframes tzp{50%{box-shadow:0 0 22px color-mix(in srgb,var(--zc) 60%,transparent)}}
+}
+
+/* Ocultar nomes dos pinos quando afastado */
+.map.map-compact .pin span{display:none}
+.pin{z-index:8}
+.pin.pin-scav i{box-shadow:0 0 0 3px rgba(240,194,74,.75)}
+
+/* Viajar & Vasculhar por INT */
+.mp-travel{margin:8px 0 4px;padding:7px 8px;border:1.5px dashed var(--acc);border-radius:8px;background:rgba(196,130,31,.06)}
+.mp-scav-box{margin-top:8px;padding:8px 10px;border:2px solid var(--gold);border-radius:8px;background:rgba(212,160,23,.08)}
+.mp-scav-m{margin-top:8px}

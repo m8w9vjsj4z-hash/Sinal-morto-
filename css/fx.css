@@ -312,3 +312,32 @@ body.fx-sono-2 .sl-meta,body.fx-sono-3 .sl-meta{background:rgba(166,50,31,.22);c
 
 @media(prefers-reduced-motion:reduce){.it-ghost,.hall-gl{animation:none!important}}
 
+
+/* ===== v35: céu mais rico por hora/clima + Estabilidade gradual (1/2/3) + opção de desligar efeitos visuais ===== */
+body[data-tod="dawn"] .top{background:linear-gradient(180deg,rgba(242,148,78,.34),rgba(235,192,130,.14) 58%,transparent)}
+body[data-tod="day"] .top{background:linear-gradient(180deg,rgba(128,176,220,.2),transparent 78%)}
+body[data-tod="dusk"] .top{background:linear-gradient(180deg,rgba(212,86,44,.38),rgba(128,50,94,.18) 58%,transparent)}
+body[data-tod="night"] .top{background:linear-gradient(180deg,rgba(24,42,84,.54),rgba(14,22,42,.22) 64%,transparent)}
+body[data-wx="chuva"] .top{background:linear-gradient(180deg,rgba(56,82,112,.34),transparent 85%)}
+body[data-wx="tempestade"] .top{background:linear-gradient(180deg,rgba(22,36,62,.62),rgba(42,58,86,.22) 62%,transparent)}
+body[data-wx="nevoa"] .top{background:linear-gradient(180deg,rgba(190,204,210,.42),rgba(170,184,192,.14) 65%,transparent)}
+body[data-wx="cinzas"] .top{background:linear-gradient(180deg,rgba(124,84,56,.42),rgba(78,64,54,.18) 65%,transparent)}
+
+/* Efeitos graduais de Estabilidade */
+body.fx-est-1 #fx{opacity:.07}
+body.fx-est-2 #fx{opacity:.17}
+body.fx-est-3 #fx{opacity:.28}
+body.fx-est-2 .w{filter:saturate(.82) contrast(1.04)}
+body.fx-est-3 .w{filter:saturate(.64) contrast(1.1)}
+@media(prefers-reduced-motion:no-preference){
+ body.fx-est-1 #fx{animation:noise 1.1s steps(3) infinite}
+ body.fx-est-2 #fx{animation:noise .55s steps(4) infinite}
+ body.fx-est-3 #fx{animation:noise .28s steps(5) infinite}
+ body.fx-est-2 .card>.lab{animation:jit 3.6s steps(1) infinite}
+ body.fx-est-3 h1,body.fx-est-3 .card>.lab{animation:rgbglitch 3.2s steps(1) infinite}
+}
+
+/* Botão de desligar efeitos visuais (Tela: Off) */
+body.fx-off #fx,body.fx-off #fx-cv,body.fx-off #nlight{display:none!important}
+body.fx-off .w,body.fx-off .status-card,body.fx-off .ph{filter:none!important;animation:none!important}
+body.fx-off h1,body.fx-off .card>.lab,body.fx-off .attr .lab{animation:none!important;text-shadow:none!important}

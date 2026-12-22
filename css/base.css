@@ -290,3 +290,99 @@ button:active:not(:disabled){transform:scale(.965)}
 .grp-act{margin-top:10px}
 .btn-file{display:flex;align-items:center;justify-content:center;font:inherit;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;cursor:pointer;text-align:center}
 .btn-file:hover{border-color:var(--acc)}
+
+/* ===== v35: correções mobile (.cod .mini), dock inferior, abas 1 linha, cabeçalho pós-login, alertas e combate ===== */
+html,body{overflow-x:hidden;max-width:100%}
+.w{padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))}
+.cod{flex-wrap:wrap}
+.cod .mini{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;border:1.5px solid var(--line)}
+.cod select{width:auto;max-width:100%;min-width:128px;min-height:38px}
+
+/* Barra inferior fixa (Dock): Rádio, Som Ambiente, FX e Efeitos de Tela sem cobrir nada */
+.dock{
+ position:fixed;left:0;right:0;bottom:0;z-index:35;
+ display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
+ padding:6px 10px calc(6px + env(safe-area-inset-bottom,0px));
+ background:color-mix(in srgb,var(--card) 92%,transparent);
+ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+ border-top:2px solid var(--line);
+ box-shadow:0 -4px 18px rgba(0,0,0,.18);
+}
+.dock button{
+ position:static!important;left:auto!important;right:auto!important;bottom:auto!important;
+ display:inline-flex;align-items:center;justify-content:center;gap:5px;
+ min-height:34px;padding:4px 10px;border-radius:17px;
+ font-size:11px;letter-spacing:.08em;white-space:nowrap;opacity:.92;
+}
+.dock button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);opacity:1}
+.dock .rxb{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dock .rxb[hidden]{display:none}
+.saving{bottom:calc(58px + env(safe-area-inset-bottom,0px))!important}
+
+/* Abas compactas em 1 única linha rolável no mobile */
+.tabs,.tabs.many8,.tabs.many6{
+ display:flex!important;grid-template-columns:none!important;
+ overflow-x:auto;gap:6px;margin:8px 0 10px;padding:2px 2px 6px;
+ scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:thin;
+}
+.tabs button{
+ flex:0 0 auto;min-width:64px;min-height:46px;padding:4px 9px;
+ border-radius:11px;font-size:10.5px;scroll-snap-align:start;
+}
+.tabs .ti{width:19px;height:19px}
+
+/* Cabeçalho pós-login: mantém cidade, título, dia, hora, clima e rádio, mas com proporção mais enxuta e céu valorizado */
+body.logged .top{padding:4px 6px 8px;border-radius:10px}
+body.logged .top .sky{max-height:64px}
+body.logged .top h1{font-size:clamp(32px,9vw,46px);margin:2px 0 0}
+body.logged .top .sub{font-size:10.5px;letter-spacing:.14em}
+body.logged .top .radio{margin-top:6px;min-height:1.9em;font-size:11.5px;align-items:center}
+
+/* Alertas do mestre */
+.al-card{border-color:var(--red);background:linear-gradient(155deg,rgba(166,50,31,.09),var(--card) 52%)}
+.al-list{display:flex;flex-direction:column;gap:5px;margin-top:6px}
+.al-item{display:flex;align-items:center;gap:7px;width:100%;min-height:34px;padding:5px 9px;text-align:left;text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:700;border-width:1.5px}
+.al-item i{font-style:normal;font-size:10px}
+.al-red{border-color:var(--red);color:var(--red)}
+.al-gold{border-color:var(--gold);color:var(--acc)}
+.al-warn{border-color:var(--acc);color:var(--ink)}
+
+/* Controle de Combate */
+.comb-top.my-turn{border-color:var(--gold);box-shadow:0 0 18px -4px var(--gold)}
+.comb-row{align-items:center}
+.comb-row.turn-on{border-color:var(--gold);border-left-width:6px;box-shadow:0 0 16px -4px var(--gold);background:linear-gradient(135deg,rgba(212,160,23,.14),var(--card) 60%)}
+.comb-row.comb-dead{opacity:.58}
+.comb-init{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:40px;padding:4px 5px;border:1.5px solid var(--line);border-radius:7px;background:var(--bg);flex:none}
+.comb-init b{font:900 20px/1 var(--disp)}
+.comb-init span{font-size:8.5px;letter-spacing:.1em;color:var(--dim)}
+.comb-row .mini{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:none;border:1.5px solid var(--line)}
+
+/* Diário */
+.diary-card{border-left:5px solid var(--gold)}
+@media(max-width:380px){.dock button{padding:4px 8px;font-size:10.5px;gap:4px}}
+
+/* ===== v36: Escudo do Mestre ===== */
+.dm-card{border-color:var(--acc)}
+.dm-hook{margin-top:8px;padding:8px 10px;border-left:4px solid var(--gold);border-radius:6px;background:var(--bg);font-size:13px}
+
+/* ===== v38: Baú da Base (Callahan), Veículos 2.0, Facções, Traumas, Relógio de Infecção e Ícones sem Emoji ===== */
+.th-btn .sti{width:18px;height:18px;vertical-align:0}
+.fav-btn .sti{width:16px;height:16px;vertical-align:0}
+.fav-btn.on .sti{fill:currentColor}
+.bs-locked{border-style:dashed;opacity:.88}
+.bs-mbar{margin:8px 0;padding:8px;border:1.5px dashed var(--acc);border-radius:8px;background:rgba(196,130,31,.06)}
+.bs-dep{margin:8px 0;padding:8px;border:1.5px dashed var(--line);border-radius:8px;background:var(--bg)}
+.bs-veh{margin:10px 0;padding:10px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg)}
+.bs-veh.act{border-color:var(--gold);box-shadow:0 0 12px -6px var(--gold)}
+.bs-fac-hostil{border-left-color:var(--red)}
+.bs-fac-tenso{border-left-color:var(--acc)}
+.bs-fac-aliado,.bs-fac-amigavel{border-left-color:var(--ok)}
+.inf-clk{clear:both;margin:8px 0 4px;padding:7px 9px;border:1.5px solid #5b9928;border-radius:8px;background:rgba(91,153,40,.08)}
+.inf-mctrl{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.tr-tags{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;clear:both}
+.tr-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:5px;border:1.5px solid var(--line);font-size:11.5px;background:var(--bg)}
+.tr-pill button{min-height:18px;padding:0 4px;border:0;background:none;color:inherit;font-size:13px;line-height:1}
+.tr-trauma{border-color:var(--red);color:var(--red)}
+.tr-cicatriz{border-color:var(--acc);color:var(--acc)}
+.tr-traco{border-color:var(--line)}
+.c-vest{--c:#4d6b8a}

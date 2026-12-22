@@ -26,3 +26,23 @@
 .tag.imp-tag{border-style:dashed;border-color:var(--red);background:rgba(166,50,31,.1);color:var(--red);font-weight:700;letter-spacing:.06em}
 .cod select{min-height:38px}
 .cod .mini{flex:none}
+
+/* ===== v35: Oficina expandida ===== */
+.of-batch-row{margin:4px 0 6px}
+.of-batch-row button{min-height:38px;padding:4px 10px;font-size:12.5px}
+.of-batch-n{min-width:44px;text-align:center;font:900 22px/1 var(--disp);letter-spacing:.06em}
+.of-dt-exp{margin-top:6px;padding-top:5px;border-top:1px dashed var(--line);font-size:11px;line-height:1.45;color:var(--dim)}
+.of-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px;padding:8px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
+.of-sum div{min-width:0;text-align:center}
+.of-sum b{display:block;font:900 17px/1.1 var(--disp);letter-spacing:.04em}
+.of-sum span{display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-top:2px}
+.of-ready-card{border-color:var(--gold);box-shadow:0 0 16px -6px var(--gold)}
+.of-ready-it{border-left-color:var(--gold)}
+.fav-btn{min-height:28px;min-width:28px;padding:0 4px;border:0;background:none;font-size:18px;line-height:1;color:var(--dim)}
+.fav-btn.on{color:var(--gold)}
+.of-rule-box{margin-top:6px;font-size:12.5px}
+.of-rule-box p{margin:5px 0}
+
+/* ===== v36: Controles do Mestre na Oficina ===== */
+.of-mctrl{margin-top:10px;padding:8px 10px;border:1.5px dashed var(--acc);border-radius:8px;background:rgba(196,130,31,.06)}
+.of-mctrl select{min-height:34px;padding:4px 8px;margin:0}
