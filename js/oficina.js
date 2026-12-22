@@ -1,20 +1,21 @@
-/* Sinal Morto (v34) — Oficina de munição avançada (SMOF).
-   - Maestria por calibre (progressão lenta/difícil, mais lenta para cargos não técnicos)
-   - Projetos raros desbloqueáveis na exploração (Especiais / Nv. 3)
-   - Qualidade na ficha ([Calibrada] no 20 natural, [Improvisada] salva de falhas parciais)
-   - Painel de estoque de munição do grupo (com alerta de calibre baixo)
-   - Especializações de bancada (1 escolha no Nv. 2 + 2ª no Nv. 3)
-   - Atalho Repetir último lote + Fila de espera (1 trabalho engatilhado com início automático)
-   - Níveis, ritmos, dupla técnica, desgaste/manutenção, materiais, pedidos, busca, reciclagem e histórico */
+/* Sinal Morto (v35) — Oficina de munição completa (SMOF).
+   - Bancada libera assim que o tempo termina (lote pronto fica guardado p/ teste/coleta)
+   - Mestre pode testar, entregar ou liberar qualquer lote (inclusive já testado)
+   - Fila multi-vaga (até 5 lugares) com ordem, tempo individual e promoção automática
+   - Escolha de lotes dentro de "Nova produção" (−1, +1, +5, Máx por sucata e slots)
+   - Lista curta: Favoritos + Disponíveis primeiro; Bloqueados recolhidos
+   - Resumo pré-produção claro + explicação passo a passo da DT
+   - Regras editáveis de [Calibrada] e [Improvisada]
+   - Preços de campanha: Nv. 2 = 700.000 · Nv. 3 = 1.200.000 · manutenção reajustada */
 var SMOF=(()=>{
 const {AMMO,CARGOS,TIER,P,T}=SMCAT;
 
-const OF_DT=23,OF_BANCADAS=2,OF_SOLO=2,OF_SEG=1.3;
+const OF_DT=23,OF_BANCADAS=2,OF_SOLO=2,OF_SEG=1.3,OF_MAX_QUEUE=5;
 
 const OF_LVS={
- 1:{l:"Improvisada",dt:0, vel:1.00,custo:0,    desc:"Bancada básica de campanha."},
- 2:{l:"Equipada",   dt:-2,vel:0.85,custo:8000, desc:"DT −2 na qualidade · 15% mais rápida · 1 especialização."},
- 3:{l:"Industrial", dt:-4,vel:0.70,custo:22000,desc:"DT −4 na qualidade · 30% mais rápida · 2 especializações."}
+ 1:{l:"Improvisada",dt:0, vel:1.00,custo:0,      desc:"Bancada básica de campanha."},
+ 2:{l:"Equipada",   dt:-2,vel:0.85,custo:700000, desc:"DT −2 na qualidade · 15% mais rápida · 1 especialização."},
+ 3:{l:"Industrial", dt:-4,vel:0.70,custo:1200000,desc:"DT −4 na qualidade · 30% mais rápida · 2 especializações."}
 };
 
 const OF_SPECS={
@@ -30,11 +31,24 @@ const OF_MODES={
 };
 
 const COND_PEN={fraturado:3,panico:3,envenenado:2,exausto:2,sangrando:2};
+const DEF_RULES={
+ cal:"+1 no teste de ataque (ou menor chance de falha, conforme combinado na mesa).",
+ imp:"Risco de travar em 1–2 no d20 e faz mais barulho ao disparar."
+};
 
 let C=null;
-let ofn=1,oftier=0,ofp=null,ofh="",ofm="normal",ofdest="",ofSearch="";
+const WPN_MODS=[
+ {id:"mira",l:"Mira Tática",custo:2500,wpn:["arma","unica"],eff:"+1 no teste de ataque à distância"},
+ {id:"emp",l:"Empunhadura Firme",custo:1800,wpn:["arma","branca","unica"],eff:"Mais controle em rajada / contra-ataque"},
+ {id:"fio",l:"Fio Reforçado",custo:2000,wpn:["branca","unica"],eff:"+1 dano corpo a corpo / risco de sangramento"},
+ {id:"carg",l:"Carregador Estendido",custo:2200,wpn:["arma","unica"],eff:"+50% munição antes de recarregar"},
+ {id:"coro",l:"Coronha Compacta",custo:3000,wpn:["arma","unica"],eff:"−1 slot de peso na mochila",slotDelta:-1},
+ {id:"fosco",l:"Acabamento Fosco",custo:1500,wpn:["arma","branca","unica"],eff:"Menos reflexo e barulho em furtividade"}
+];
+let ofSub="muni",ofn=1,oftier=0,ofp=null,ofh="",ofm="normal",ofdest="",ofSearch="";
 let ofMat=null,ofOrderId=null,lastPid=null;
-let endBusy=false,ti=null,clockBooted=false;
+let rForm={cal:"",imp:"",dirty:false};
+let endBusy=false,ti=null,clockBooted=false,autoPromBusy=false;
 const colBusy=new Set(),readySeen=new Set();
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -43,16 +57,44 @@ const jobsOf=o=>o.jobs||[];
 const ordersOf=o=>o.ofOrders||[];
 const bpsOf=o=>Array.isArray(o.ofBlueprints)?o.ofBlueprints:[];
 const wk=j=>[j.by,j.help].filter(Boolean);
-const busyIds=o=>jobsOf(o).flatMap(wk);
+
+/* fila multi-vaga com migração transparente da antiga ofQueue única */
+function queueOf(o){
+ const arr=Array.isArray(o?.ofQueues)?o.ofQueues:[];
+ if(o?.ofQueue&&!arr.some(x=>x.id==o.ofQueue.id))return [o.ofQueue,...arr];
+ return arr;
+}
+/* APENAS lotes ainda produzindo (tempo > 0 e sem resultado) ocupam bancada e trabalhadores! */
+const activeJobsOf=(o,now=Date.now())=>jobsOf(o).filter(j=>!j.res&&now<j.t0+j.dur);
+const readyJobsOf=(o,now=Date.now())=>jobsOf(o).filter(j=>j.res||now>=j.t0+j.dur);
+const busyIds=(o,now=Date.now())=>activeJobsOf(o,now).flatMap(wk);
 const bancOf=o=>o.bancadas??OF_BANCADAS;
-const freeBanc=o=>bancOf(o)-busyIds(o).length;
+const freeBanc=(o,now=Date.now())=>Math.max(0,bancOf(o)-busyIds(o,now).length);
 const lvOf=o=>clamp(o.ofLv||1,1,3);
+const userLvOf=(o,pid)=>{const v=(o?.ofUserLv||{})[pid];return v>=1&&v<=3?v:0};
+const lvFor=(o,pid)=>userLvOf(o,pid)||lvOf(o);
 const intOf=o=>typeof o.ofInt==="number"?clamp(Math.round(o.ofInt),0,100):100;
 const saldoOf=o=>(o.base||0)+(o.log||[]).reduce((a,x)=>a+x.v,0);
 const cargoOf=id=>{const g=C?C.grp():{};const c=(g.cargos||{})[id];return CARGOS[c]?c:"membro"};
 const isTech=id=>{const c=cargoOf(id);return c=="armeiro"||c=="engenheiro"};
 const isLogi=id=>{const c=cargoOf(id);return c=="armeiro"||c=="engenheiro"||c=="intendente"||c=="lider"};
 const segBala=R=>Math.ceil(R.cost/R.lote*OF_SEG);
+
+function ammoRules(o){
+ const r=(o||(C?C.grp():{})).ammoRules||{};
+ return{cal:r.cal||DEF_RULES.cal,imp:r.imp||DEF_RULES.imp};
+}
+
+/* ---------- favoritos de calibre (por personagem no localStorage) ---------- */
+const favKey=pid=>"smof-fav:"+(pid||"anon");
+function getFavs(pid){
+ try{const a=JSON.parse(localStorage.getItem(favKey(pid))||"[]");return new Set(Array.isArray(a)?a:[])}catch(_){return new Set()}
+}
+function toggleFav(pid,name){
+ const s=getFavs(pid);
+ if(s.has(name))s.delete(name);else s.add(name);
+ try{localStorage.setItem(favKey(pid),JSON.stringify([...s]))}catch(_){}
+}
 
 /* ---------- projetos raros (Especiais / Tier 3) ---------- */
 function bpUnlocked(R,o){
@@ -77,12 +119,8 @@ function specMods(o){
  return{sp,vel,dt,cost,crit};
 }
 
-/* ---------- maestria por calibre (lenta e difícil: muito tempo como Novato) ----------
-   Cargos técnicos (Armeiro/Engenheiro): Experiente = 15 produções, Especialista = 40 produções.
-   Outros cargos: Experiente = 30 produções, Especialista = 75 produções. */
-function masteryThresholds(pid){
- return isTech(pid)?[15,40]:[30,75];
-}
+/* ---------- maestria por calibre (lenta e difícil) ---------- */
+function masteryThresholds(pid){return isTech(pid)?[15,40]:[30,75]}
 function masteryOf(pid,ammoName,dOverride){
  const d=dOverride||(C&&pid?C.plain()[pid]:null);
  const pts=Math.max(0,Math.floor(d?.ofExp?.[ammoName]||0));
@@ -92,7 +130,7 @@ function masteryOf(pid,ammoName,dOverride){
  return{lv:0,l:"Novato",pts,next:tExp,dt:0,vel:1.00,cls:"dim"};
 }
 
-/* ---------- custos, tempos, desgaste e DT ---------- */
+/* ---------- custos, tempos, desgaste e DT com explicação ---------- */
 function costOf(R,id,n,o){
  const sm=specMods(o);
  return Math.ceil(R.cost*n*(1-CARGOS[cargoOf(id)].d/100)*sm.cost);
@@ -102,7 +140,8 @@ const wearOf=(R,n,modeKey)=>{
  return clamp(4+R.tier*2+Math.min(6,Math.floor((n-1)*1.5))+M.wear,3,25);
 };
 const wearDtOf=intg=>intg<20?4:intg<40?2:0;
-const repCostOf=(intg,pid)=>Math.max(50,Math.ceil((100-intg)*(isTech(pid)?15:25)));
+/* manutenção reajustada: um pouco mais cara que antes */
+const repCostOf=(intg,pid)=>Math.max(250,Math.ceil((100-intg)*(isTech(pid)?30:45)));
 
 function reset(){
  ofp=null;ofh="";ofm="normal";ofdest="";ofMat=null;ofOrderId=null;
@@ -141,13 +180,19 @@ function dtOf(ids,lv=1,modeKey="normal",intg=100,ammoName="",o=null){
  }
  const condList=Object.entries(condMap).map(([k,v])=>({k,v,l:C&&C.condLabel?C.condLabel(k=="infectado"?"infectado"+v:k):k}));
  const cPen=Math.min(8,condList.reduce((a,x)=>a+x.v,0));
- return{
-  dt:Math.max(5,OF_DT+L.dt+M.dt+sm.dt+mast.dt+wPen+(tired?2:0)+cPen),
-  tired,wPen,cPen,condList,mast,specDt:sm.dt
- };
+ const parts=[{l:"Base",v:OF_DT,raw:true}];
+ if(L.dt)parts.push({l:"Oficina Nv."+lv,v:L.dt});
+ if(sm.dt)parts.push({l:"Módulo",v:sm.dt});
+ if(M.dt)parts.push({l:M.l,v:M.dt});
+ if(wPen)parts.push({l:"Desgaste",v:wPen});
+ if(tired)parts.push({l:"Cansaço",v:2});
+ if(cPen)parts.push({l:"Condições",v:cPen});
+ if(mast.dt)parts.push({l:mast.l,v:mast.dt});
+ const dt=Math.max(5,OF_DT+L.dt+M.dt+sm.dt+mast.dt+wPen+(tired?2:0)+cPen);
+ return{dt,tired,wPen,cPen,condList,mast,specDt:sm.dt,parts};
 }
 
-/* ---------- repetir último lote (por sobrevivente) ---------- */
+/* ---------- repetir último lote ---------- */
 const lastKey=pid=>"smof-last:"+pid;
 function getLastJob(pid){
  if(!pid)return null;
@@ -158,26 +203,38 @@ function saveLastJob(pid,cfg){
  try{localStorage.setItem(lastKey(pid),JSON.stringify(cfg))}catch(_){}
 }
 
-/* ---------- promoção automática da fila de espera (1 trabalho) ---------- */
-function promoteQueue(o){
- const q=o.ofQueue;
- if(!q)return o;
- const bz=busyIds(o),need=q.help?2:1;
- if(freeBanc(o)<need)return o;
- if(bz.includes(q.by)||(q.help&&bz.includes(q.help)))return o;
- const lv=lvOf(o),intg=intOf(o);
- const R=AMMO.find(x=>x.n==q.n);
- const wear=R?wearOf(R,q.lotes||1,q.mode||"normal"):5;
- const active={...q,lv,intg,t0:Date.now()};
- return{
-  ...o,
-  ofQueue:null,
-  ofInt:clamp(intg-wear,0,100),
-  jobs:[...jobsOf(o).filter(x=>x.id!=active.id),active]
- };
+/* ---------- promoção automática da fila multi-vaga ---------- */
+function promoteQueue(o,now=Date.now()){
+ let qList=[...queueOf(o)];
+ if(!qList.length)return o;
+ let cur={...o,ofQueue:null,ofQueues:qList};
+ let moved=false;
+ let i=0;
+ while(i<qList.length){
+  const q=qList[i];
+  const bz=busyIds(cur,now),need=q.help?2:1;
+  if(freeBanc(cur,now)>=need&&!bz.includes(q.by)&&!(q.help&&bz.includes(q.help))){
+   const lv=lvOf(cur),intg=intOf(cur);
+   const R=AMMO.find(x=>x.n==q.n);
+   const wear=R?wearOf(R,q.lotes||1,q.mode||"normal"):5;
+   const active={...q,lv,intg,t0:now};
+   qList.splice(i,1);
+   cur={
+    ...cur,
+    ofQueue:null,
+    ofQueues:[...qList],
+    ofInt:clamp(intg-wear,0,100),
+    jobs:[...jobsOf(cur).filter(x=>x.id!=active.id),active]
+   };
+   moved=true;
+   continue;
+  }
+  i++;
+ }
+ return moved?cur:o;
 }
 
-/* ---------- avaliação exata de resultado (usada tanto no teste quanto na prévia %) ---------- */
+/* ---------- avaliação exata de resultado ---------- */
 function evalRoll(dice,mods,dt,techHelp){
  const tots=dice.map((d,i)=>d+mods[i]);
  if(dice.length==1){
@@ -237,15 +294,36 @@ const fmtDur=ms=>{
  return h?h+"h "+String(m).padStart(2,"0")+"min":m?m+"min "+String(s%60).padStart(2,"0")+"s":s+"s";
 };
 
-function readyMine(){
- if(!C||!C.me())return false;
- const me=C.me();
- return jobsOf(C.grp()).some(j=>j.by==me&&(j.res||Date.now()>=j.t0+j.dur));
+function readyCount(){
+ if(!C)return 0;
+ const now=Date.now(),grp=C.grp(),master=C.master(),me=C.me();
+ if(master)return readyJobsOf(grp,now).length;
+ if(!me)return 0;
+ return readyJobsOf(grp,now).filter(j=>j.by==me).length;
 }
+const readyMine=()=>readyCount()>0;
 
 function recycleRate(pid){return isTech(pid)?0.85:0.70}
 
-/* ---------- desconto opcional com materiais da mochila (comp e vazio) ---------- */
+/* ---------- pedido rápido direto pela mochila (#14) ---------- */
+async function quickOrder(ammoName,lotes=1){
+ if(!C)return false;
+ const pid=C.who(),grp=C.grp();
+ const R=AMMO.find(x=>x.n==ammoName);
+ if(!R||!pid){C.say("Este calibre não está na Oficina.");return false}
+ if(!bpUnlocked(R,grp)){C.say("Projeto especial ainda trancado na Oficina.");return false}
+ const n=clamp(lotes,1,20),qty=R.lote*n;
+ const ord={id:C.uid(),n:R.n,lotes:n,qty,by:pid,at:Date.now()};
+ const ok=await C.txG(o=>{
+  const list=ordersOf(o);
+  if(list.some(x=>x.by==pid&&x.n==R.n&&x.lotes==n))return "Você já tem um pedido igual aberto na Oficina.";
+  return{...o,ofOrders:[ord,...list].slice(0,12)};
+ });
+ if(ok)C.say(`Pedido de ${C.N(qty)}× ${R.n} enviado para a Oficina!`,3500);
+ return ok;
+}
+
+/* ---------- desconto com materiais da mochila (comp e vazio) ---------- */
 function matUnitDisc(it,pid){
  if(!it)return 0;
  if(it.c=="vazio")return Math.max(35,Math.round((it.v||5)*8));
@@ -266,13 +344,38 @@ function matInfo(d,pid,baseCost){
  return{mats,sel,qty,disc,maxQ,maxDisc,unit};
 }
 
-/* ---------- recolher lote concluído (com Calibrada / Improvisada, Maestria e promoção da fila) ---------- */
-function collectJob(jid){
- const grp=C.grp(),j=jobsOf(grp).find(x=>x.id==jid),pid=C.who();
- if(!j||!j.res||j.by!=pid||colBusy.has(jid))return;
+/* calcula máximo de lotes possíveis por sucata e slots (#7) */
+function calcMaxBatches(R,pid,dest,d,grp){
+ const sal=saldoOf(grp);
+ const unitCost=Math.max(1,costOf(R,pid,1,grp));
+ let byScrap=Math.floor(sal/unitCost);
+ /* considera desconto de material selecionado */
+ if(ofMat){
+  const curMat=(d?.items||[]).find(x=>x.id==ofMat.id);
+  if(curMat){
+   const disc=Math.min(Math.floor(unitCost*20*0.5),(ofMat.q||1)*matUnitDisc(curMat,pid));
+   byScrap=Math.floor((sal+disc)/unitCost);
+  }
+ }
+ let bySlots=20;
+ const destD=dest&&C.plain()[dest]?C.plain()[dest]:(dest==pid?d:null);
+ const slPerBatch=C.r2((tmpl(R.n)?.[2]||0)*R.lote);
+ if(destD&&slPerBatch>0){
+  const avail=Math.max(0,C.free(destD)+3);
+  bySlots=Math.floor((avail+1e-6)/slPerBatch);
+ }
+ return clamp(Math.min(20,byScrap,bySlots),1,20);
+}
+
+/* ---------- recolher / entregar lote concluído (também pelo Mestre #4) ---------- */
+function collectJob(jid,forceMaster=false){
+ const grp=C.grp(),j=jobsOf(grp).find(x=>x.id==jid),pid=C.who(),master=C.master();
+ if(!j||!j.res||colBusy.has(jid))return;
+ if(!forceMaster&&j.by!=pid&&!master)return;
  const m=tmpl(j.n),good=j.res.good||0,improv=j.res.improv||0,cal=!!j.res.cal;
  if(!m)return;
 
+ const rules=ammoRules(grp);
  const histEntry={
   id:j.id,n:j.n,qty:j.qty,good,improv,cal,lost:j.res.lost||0,bonus:j.res.bonus||0,
   by:j.by,help:j.help||null,dest:j.dest||j.by,mode:j.mode||"normal",at:Date.now()
@@ -294,39 +397,53 @@ function collectJob(jid){
  }
 
  const baseIt={n:m[0],c:m[1],s:m[2],v:m[5]||0,fo:0,se:0};
- const goodIt=cal?{...baseIt,qual:"cal",desc:"[Calibrada] Munição de alta precisão · bônus combinado na mesa."}:baseIt;
- const impIt={...baseIt,qual:"imp",desc:"[Improvisada] Munição instável · risco de falha ou mais barulho no combate."};
- const dest=j.dest&&P[j.dest]?j.dest:pid;
+ const goodIt=cal?{...baseIt,qual:"cal",desc:"[Calibrada] "+rules.cal}:baseIt;
+ const impIt={...baseIt,qual:"imp",desc:"[Improvisada] "+rules.imp};
+ const owner=j.by,dest=j.dest&&P[j.dest]?j.dest:owner;
 
- const grantMastery=(d)=>{
+ const grantMastery=(d,whoId)=>{
   d.ofExp={...(d.ofExp||{})};
-  const before=masteryOf(pid,j.n,d).lv;
+  const before=masteryOf(whoId,j.n,d).lv;
   d.ofExp[j.n]=(d.ofExp[j.n]||0)+1;
-  const after=masteryOf(pid,j.n,d);
+  const after=masteryOf(whoId,j.n,d);
   return after.lv>before?after.l:"";
  };
 
- if(dest!==pid){
+ const diaryNote=()=>{
+  if(C.logDiary){
+   const parts=[];
+   if(good)parts.push(`${good}× ${cal?"[Calibrada] ":""}${j.n}`);
+   if(improv)parts.push(`${improv}× [Improvisada]`);
+   C.logDiary("prod",`${P[owner]} fabricou ${parts.join(" + ")}${dest!=owner?" para "+P[dest]:""}.`);
+  }
+ };
+
+ /* Se mestre está entregando em nome de outro OU destinatário != quem está recolhendo -> envia via Entregas */
+ const sendViaDelivery=dest!==pid||(master&&forceMaster&&dest!==pid);
+ if(sendViaDelivery){
   colBusy.add(jid);
   let ok=false;
   C.enq(async()=>{
-   if(good>0)await C.db().doc("entregas/"+C.uid()).set({from:pid,to:dest,qty:good,item:goodIt});
-   if(improv>0)await C.db().doc("entregas/"+C.uid()).set({from:pid,to:dest,qty:improv,item:impIt});
+   if(good>0)await C.db().doc("entregas/"+C.uid()).set({from:owner,to:dest,qty:good,item:goodIt});
+   if(improv>0)await C.db().doc("entregas/"+C.uid()).set({from:owner,to:dest,qty:improv,item:impIt});
    ok=true;
   }).then(()=>{
    if(!ok){C.say("Falha ao enviar o lote. Tente novamente.",5000);return}
    let upLab="";
-   C.mod(d=>{
-    if((d.col||[]).includes(jid))return;
-    d.col=[...(d.col||[]),jid].slice(-30);
-    upLab=grantMastery(d);
-    C.note(d,`Fabricou p/ ${P[dest]}: ${good?good+"× "+(cal?"[Calibrada] ":""):""}${improv?(good?"+ ":"")+improv+"× [Improvisada] ":""}${j.n}`);
-   });
+   if(owner===pid){
+    C.mod(d=>{
+     if((d.col||[]).includes(jid))return;
+     d.col=[...(d.col||[]),jid].slice(-30);
+     upLab=grantMastery(d,owner);
+     C.note(d,`Fabricou p/ ${P[dest]}: ${good?good+"× "+(cal?"[Calibrada] ":""):""}${improv?(good?"+ ":"")+improv+"× [Improvisada] ":""}${j.n}`);
+    });
+   }
+   diaryNote();
    return finishJob().then(()=>{
     const parts=[];
     if(good)parts.push(`${C.N(good)}× ${cal?"[Calibrada] ":""}${j.n}`);
     if(improv)parts.push(`${C.N(improv)}× [Improvisada] ${j.n}`);
-    C.say(`Enviado para ${P[dest]}: ${parts.join(" + ")}!${upLab?" ★ Subiu para "+upLab+"!":""}`,4800);
+    C.say(`Enviado para ${P[dest]}: ${parts.join(" + ")}!${upLab?" Subiu para "+upLab+"!":""}`,4800);
    });
   }).finally(()=>colBusy.delete(jid));
   return;
@@ -346,26 +463,43 @@ function collectJob(jid){
   if(good>0)C.put(d,goodIt,good);
   if(improv>0)C.put(d,impIt,improv);
   d.col=[...(d.col||[]),jid].slice(-30);
-  upLab=grantMastery(d);
+  upLab=grantMastery(d,pid);
   const parts=[];
   if(good)parts.push(`${good}× ${cal?"[Calibrada] ":""}${j.n}`);
   if(improv)parts.push(`${improv}× [Improvisada]`);
   const extra=j.res.bonus?` (+${j.res.bonus} crít.)`:j.res.lost?` (${j.res.lost} quebraram)`:"";
   C.note(d,"Fabricou "+parts.join(" + ")+extra);
  },()=>{
+  diaryNote();
   finishJob().finally(()=>colBusy.delete(jid));
   const parts=[];
   if(good)parts.push(`${C.N(good)}× ${cal?"[Calibrada] ":""}${j.n}`);
   if(improv)parts.push(`${C.N(improv)}× [Improvisada]`);
-  C.say(`Recolheu ${parts.join(" + ")}.${upLab?" ★ Subiu para "+upLab+" neste calibre!":""}`,4500);
+  C.say(`Recolheu ${parts.join(" + ")}.${upLab?" Subiu para "+upLab+" neste calibre!":""}`,4500);
  });
+}
+
+/* ---------- regras editáveis de [Calibrada] e [Improvisada] (#13) ---------- */
+function rulesCard(grp,master){
+ const r=ammoRules(grp);
+ if(!rForm.dirty){rForm.cal=r.cal;rForm.imp=r.imp}
+ return `<div class="card"><details class="m-list" data-dk="of-rules" style="border:0;margin:0;padding:0">
+  <summary>Regras de qualidade ([Calibrada] / [Improvisada])</summary>
+  <div class="of-rule-box">
+   <p><span class="tag cal-tag">CALIBRADA</span> ${C.E(r.cal)}</p>
+   <p><span class="tag imp-tag">IMPROVISADA</span> ${C.E(r.imp)}</p>
+  </div>
+  ${master?`<div class="lab" style="font-size:11px;margin-top:8px">Editar regras (Mestre)</div>
+   <input data-ofr="cal" maxlength="140" placeholder="Regra de [Calibrada]" value="${C.E(rForm.cal)}">
+   <input data-ofr="imp" maxlength="140" placeholder="Regra de [Improvisada]" value="${C.E(rForm.imp)}">
+   <button class="p" data-of="rsave" style="width:100%;margin-top:4px">Salvar regras</button>`:""}
+ </details></div>`;
 }
 
 /* ---------- painel de estoque de munição do grupo ---------- */
 function stockCard(pid){
  const grp=C.grp(),pl=C.plain(),master=C.master(),canDetail=master||isLogi(pid);
  const stockSrc={...(grp.ammoStock||{})};
- /* sobrepõe dados locais mais recentes das fichas abertas */
  for(const[k,d]of Object.entries(pl)){
   if(!d)continue;
   const map={};
@@ -401,7 +535,6 @@ function specsBlock(grp,lv,pay,master){
  const s2=grp.ofSpec2&&OF_SPECS[grp.ofSpec2]?grp.ofSpec2:"";
  const s3=lv>=3&&grp.ofSpec3&&OF_SPECS[grp.ofSpec3]&&grp.ofSpec3!=s2?grp.ofSpec3:"";
  const slotHtml=(slotNum,cur,other)=>{
-  const canPick=master||(pay&&!cur);
   if(cur&&!master){
    return `<div class="of-spec-row"><span class="tag ok">Módulo ${slotNum}: ${C.E(OF_SPECS[cur].l)}</span><span class="dim" style="font-size:11.5px">${C.E(OF_SPECS[cur].desc)}</span></div>`;
   }
@@ -437,53 +570,85 @@ function ordersCard(pid){
  </div>`;
 }
 
-/* ---------- fila de espera (1 trabalho engatilhado) ---------- */
-function queueCard(pid){
- const grp=C.grp(),q=grp.ofQueue;
- if(!q)return "";
- const master=C.master(),canAct=master||q.by==pid;
- const names=wk(q).map(k=>P[k]).join(" e ");
- const destTxt=q.dest&&q.dest!=q.by&&P[q.dest]?` · para ${P[q.dest]}`:"";
- const bz=busyIds(grp),canStartNow=freeBanc(grp)>=(q.help?2:1)&&!bz.includes(q.by)&&!(q.help&&bz.includes(q.help));
- return `<div class="card of-q-card"><div class="lab">Fila de espera (1/1)</div>
-  <div class="it">${C.ic({n:q.n,c:"muni"})}<div class="g">
-   <b>${C.N(q.qty)}× ${C.E(q.n)}</b> <span class="tag">${C.E((OF_MODES[q.mode]||OF_MODES.normal).l)}</span><br>
-   <span class="dim">${C.E(names)}${C.E(destTxt)} · ${fmtDur(q.dur)}</span><br>
-   <span class="dim">${canStartNow?"Bancada livre! Pronto para iniciar.":"Inicia sozinho assim que uma bancada liberar."}</span>
-  </div><div class="col">
-   ${canAct&&canStartNow?`<button class="p" data-of="qstart">Iniciar agora</button>`:""}
-   ${canAct?`<button data-of="qcancel">Cancelar</button>`:""}
-  </div></div>
+/* ---------- fila de espera multi-vaga (até 5 lugares #6) ---------- */
+function queueCard(pid,now){
+ const grp=C.grp(),qList=queueOf(grp);
+ if(!qList.length)return "";
+ const master=C.master(),bz=busyIds(grp,now);
+ const actEnds=activeJobsOf(grp,now).map(j=>Math.max(0,(j.t0+j.dur)-now)).sort((a,b)=>a-b);
+ let estWait=actEnds.length&&freeBanc(grp,now)<=0?actEnds[0]:0;
+ return `<div class="card of-q-card"><div class="lab">Fila de espera (${qList.length}/${OF_MAX_QUEUE})</div>
+  ${qList.map((q,idx)=>{
+   const canAct=master||q.by==pid;
+   const names=wk(q).map(k=>P[k]).join(" e ");
+   const destTxt=q.dest&&q.dest!=q.by&&P[q.dest]?` · para ${P[q.dest]}`:"";
+   const canStartNow=freeBanc(grp,now)>=(q.help?2:1)&&!bz.includes(q.by)&&!(q.help&&bz.includes(q.help));
+   const waitTxt=canStartNow?"Bancada livre agora!":(estWait>0?"início em ~"+fmtDur(estWait):"aguardando bancada");
+   estWait+=q.dur;
+   return `<div class="it">${C.ic({n:q.n,c:"muni"})}<div class="g">
+    <span class="tag gold">#${idx+1}</span> <b>${C.N(q.qty)}× ${C.E(q.n)}</b> <span class="tag">${C.E((OF_MODES[q.mode]||OF_MODES.normal).l)}</span><br>
+    <span class="dim">${C.E(names)}${C.E(destTxt)} · duração ${fmtDur(q.dur)}</span><br>
+    <span class="dim">${waitTxt}</span>
+   </div><div class="col">
+    ${canAct&&canStartNow?`<button class="p" data-of="qstart" data-id="${C.E(q.id)}">Iniciar</button>`:""}
+    ${master&&idx>0?`<button data-of="qup" data-id="${C.E(q.id)}" aria-label="Subir na fila">↑</button>`:""}
+    ${canAct?`<button data-of="qcancel" data-id="${C.E(q.id)}">Cancelar</button>`:""}
+   </div></div>`;
+  }).join("")}
  </div>`;
 }
 
-/* ---------- lista de calibres (re-renderizável na busca sem perder foco) ---------- */
-function listHtml(pid,n,sal,lv){
- const grp=C.grp(),master=C.master(),Cg=CARGOS[cargoOf(pid)];
+/* ---------- lista de calibres curta: favoritos + disponíveis primeiro; bloqueados recolhidos (#8) ---------- */
+function renderCalRow(r,pid,sal,lv,grp,favs){
+ const master=C.master(),Cg=CARGOS[cargoOf(pid)];
+ const qty=r.lote,cost=costOf(r,pid,1,grp),full=r.cost;
+ const unlocked=bpUnlocked(r,grp),roleOk=master||r.tier<=Cg.t,ok=unlocked&&roleOk;
+ const sl=C.r2((tmpl(r.n)?.[2]||0)*qty);
+ const quem=Object.values(CARGOS).filter(c=>c.t>=r.tier).map(c=>c.l).join(", ");
+ const mast=masteryOf(pid,r.n);
+ const isFav=favs.has(r.n);
+ const mastTag=mast.lv>0
+  ?`<span class="tag ${mast.cls}">${mast.l}${mast.next?` ${mast.pts}/${mast.next}`:" [MAX]"}</span>`
+  :(mast.pts>0?`<span class="tag dim">Novato ${mast.pts}/${mast.next}</span>`:"");
+ const bpBtn=(master&&r.tier==3?`<button data-of="bptog" data-id="${C.E(r.n)}">${unlocked?"Trancar":"Liberar"}</button>`:"")
+  +(master?`<div class="two"><button data-of="mexp" data-id="${C.E(r.n)}|-5" title="Diminuir maestria">M−5</button><button data-of="mexp" data-id="${C.E(r.n)}|5" title="Aumentar maestria">M+5</button></div>`:"");
+ return `<div class="it${ok?"":" locked"}">${C.ic({n:r.n,c:"muni"})}<div class="g">
+  <div class="row" style="gap:4px"><b class="g">${C.E(r.n)}</b><button class="fav-btn${isFav?" on":""}" data-of="fav" data-id="${C.E(r.n)}" aria-label="Favoritar"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-star"/></svg></button></div>
+  <span class="tag">${C.E(TIER[r.tier])}</span>${!unlocked?' <span class="tag red">PROJETO</span>':""}${mastTag}<br>
+  <span class="dim">1 lote = ${C.N(qty)} balas · ${C.N(sl)} slots</span><br>
+  <span class="tag${cost>sal?" red":""}">${C.N(cost)} sucata</span>
+  ${cost<full?`<span class="tag dim"><s>${C.N(full)}</s></span>`:""}
+  <span class="tag">${fmtDur(durOf(r,1,true,lv,"normal",pid,grp))} em dupla</span>
+  ${!unlocked?`<br><span class="dim">Projeto desconhecido · encontre na exploração.</span>`:roleOk?"":`<br><span class="dim">Exige: ${C.E(quem)}</span>`}
+ </div><div class="col">${ok
+  ?`<button class="p" data-of="prep" data-id="${C.E(r.n)}">Preparar</button>`
+  :unlocked?`<button data-of="order" data-id="${C.E(r.n)}">Pedir</button>`:`<button disabled>Trancado</button>`}${bpBtn}</div></div>`;
+}
+
+function listHtml(pid,sal,lv){
+ const grp=C.grp(),master=C.master(),Cg=CARGOS[cargoOf(pid)],favs=getFavs(pid);
  const nq=SMICON.norm(ofSearch);
- const list=AMMO.filter(r=>(!oftier||r.tier==oftier)&&(!nq||SMICON.norm(r.n).includes(nq)||SMICON.norm(TIER[r.tier]).includes(nq)));
- if(!list.length)return `<p class="dim">Nenhuma munição encontrada para "${C.E(ofSearch)}".</p>`;
- return list.map(r=>{
-  const qty=r.lote*n,cost=costOf(r,pid,n,grp),full=r.cost*n;
-  const unlocked=bpUnlocked(r,grp),roleOk=master||r.tier<=Cg.t,ok=unlocked&&roleOk;
-  const sl=C.r2((tmpl(r.n)?.[2]||0)*qty);
-  const quem=Object.values(CARGOS).filter(c=>c.t>=r.tier).map(c=>c.l).join(", ");
-  const mast=masteryOf(pid,r.n);
-  const mastTag=mast.lv>0
-   ?`<span class="tag ${mast.cls}">${mast.l}${mast.next?` ${mast.pts}/${mast.next}`:" ★"}</span>`
-   :(mast.pts>0?`<span class="tag dim">Novato ${mast.pts}/${mast.next}</span>`:"");
-  const bpBtn=master&&r.tier==3?`<button data-of="bptog" data-id="${C.E(r.n)}">${unlocked?"Trancar projeto":"Desbloquear"}</button>`:"";
-  return `<div class="it${ok?"":" locked"}">${C.ic({n:r.n,c:"muni"})}<div class="g">
-   <b>${C.E(r.n)}</b> <span class="tag">${C.E(TIER[r.tier])}</span>${!unlocked?' <span class="tag red">PROJETO</span>':""}${mastTag}<br>
-   <span class="dim">${C.N(qty)} balas · ${C.N(sl)} slots</span><br>
-   <span class="tag${cost>sal?" red":""}">${C.N(cost)} sucata</span>
-   ${cost<full?`<span class="tag dim"><s>${C.N(full)}</s></span>`:""}
-   <span class="tag">${fmtDur(durOf(r,n,true,lv,"normal",pid,grp))} em dupla</span>
-   ${!unlocked?`<br><span class="dim">Projeto desconhecido · encontre na exploração para liberar.</span>`:roleOk?"":`<br><span class="dim">Exige: ${C.E(quem)}</span>`}
-  </div><div class="col">${ok
-   ?`<button class="p" data-of="prep" data-id="${C.E(r.n)}">Preparar</button>`
-   :unlocked?`<button data-of="order" data-id="${C.E(r.n)}">Pedir</button>`:`<button disabled>Trancado</button>`}${bpBtn}</div></div>`;
- }).join("");
+ const filtered=AMMO.filter(r=>(!oftier||r.tier==oftier)&&(!nq||SMICON.norm(r.n).includes(nq)||SMICON.norm(TIER[r.tier]).includes(nq)));
+ if(!filtered.length)return `<p class="dim">Nenhuma munição encontrada para "${C.E(ofSearch)}".</p>`;
+
+ const avail=[],blocked=[];
+ for(const r of filtered){
+  const ok=bpUnlocked(r,grp)&&(master||r.tier<=Cg.t);
+  if(ok)avail.push(r);else blocked.push(r);
+ }
+ avail.sort((a,b)=>(favs.has(b.n)?1:0)-(favs.has(a.n)?1:0)||a.tier-b.tier||a.n.localeCompare(b.n,"pt-BR"));
+ blocked.sort((a,b)=>a.tier-b.tier||a.n.localeCompare(b.n,"pt-BR"));
+
+ const availHtml=avail.length
+  ?avail.map(r=>renderCalRow(r,pid,sal,lv,grp,favs)).join("")
+  :`<p class="dim">Nenhum calibre disponível nesse filtro.</p>`;
+ const blockedHtml=blocked.length
+  ?`<div class="card"><details class="m-list" data-dk="of-locked" style="border:0;margin:0;padding:0"${nq?" open":""}>
+    <summary>Bloqueados / Projetos trancados (${blocked.length})</summary>
+    ${blocked.map(r=>renderCalRow(r,pid,sal,lv,grp,favs)).join("")}
+   </details></div>`
+  :"";
+ return availHtml+blockedHtml;
 }
 
 /* ---------- reciclagem de munição da mochila ---------- */
@@ -504,6 +669,33 @@ function recycleCard(pid,d){
  </details></div>`;
 }
 
+
+/* ---------- sub-aba Armas: melhorias táticas em armas da mochila (v36) ---------- */
+function weaponsView(pid,d,grp,master,pay){
+ const wpns=(d.items||[]).filter(i=>i.c=="arma"||i.c=="branca"||i.c=="unica");
+ const sal=saldoOf(grp);
+ return `<div class="card"><div class="lab">Bancada de armas · ${C.E(P[pid])}</div>
+  <p class="dim">Instale melhorias táticas em armas da mochila usando sucata do grupo${master?" (Mestre aplica de graça)":""}. Armas comuns aceitam até 2 melhorias; armas Únicas aceitam 1 ajuste fino.</p>
+  <div class="stat"><div><b>${C.N(sal)}</b><span>Sucata</span></div><div><b>${wpns.length}</b><span>Armas na ficha</span></div><div><b>${C.E(CARGOS[cargoOf(pid)].l)}</b><span>Cargo</span></div></div>
+ </div>
+ ${wpns.length?wpns.map(w=>{
+  const curMods=Array.isArray(w.mods)?w.mods:[];
+  const lim=w.c=="unica"?1:2;
+  const disc=CARGOS[cargoOf(pid)].d||0;
+  const avail=WPN_MODS.filter(m=>m.wpn.includes(w.c)&&!curMods.includes(m.id));
+  return `<div class="card">
+   <div class="it" style="margin:0;border:0;padding:0">${C.ic(w)}<div class="g"><b>${C.E(w.n)}</b> <span class="tag">${curMods.length}/${lim} melhorias</span>${w.eq?' <span class="tag gold">NA MÃO</span>':""}<br><span class="dim">${C.N(w.s)} slots</span>${w.desc?`<div class="it-desc">${C.E(w.desc)}</div>`:""}</div></div>
+   ${curMods.length?`<div class="chips" style="margin-top:8px">${curMods.map(mid=>{const mm=WPN_MODS.find(x=>x.id==mid);return `<button data-of="wrem" data-id="${C.E(w.id)}|${mid}" title="Toque para remover">${C.E(mm?.l||mid)} ×</button>`}).join("")}</div>`:""}
+   ${curMods.length<lim&&avail.length?(pay?`<details class="m-list" data-dk="wm-${w.id}" style="margin-top:6px"><summary>Instalar melhoria (${avail.length} opções)</summary>
+    ${avail.map(m=>{
+     const custo=master?0:Math.ceil(m.custo*(1-disc/100));
+     return `<div class="cod"><div class="g"><b>${C.E(m.l)}</b> <span class="tag${custo>sal?" red":""}">${master?"Grátis (Mestre)":C.N(custo)+" sucata"}</span><br><span class="dim" style="font-size:11.5px">${C.E(m.eff)}</span></div><button class="p mini-b" data-of="wmod" data-id="${C.E(w.id)}|${m.id}">Instalar</button></div>`;
+    }).join("")}
+   </details>`:`<p class="dim" style="margin-top:6px;font-size:12px">Peça ao mestre ou a quem tem acesso à sucata para instalar melhorias.</p>`):`<p class="dim" style="margin-top:6px;font-size:12px">Limite de melhorias desta arma atingido.</p>`}
+  </div>`;
+ }).join(""):`<div class="card"><p class="dim">${C.E(P[pid])} não tem nenhuma arma na mochila agora.</p></div>`}`;
+}
+
 /* ---------- tela principal da Oficina ---------- */
 function view(){
  const pid=C.who(),d=pid&&C.plain()[pid];
@@ -513,8 +705,8 @@ function view(){
 
  const grp=C.grp(),master=C.master(),Cg=CARGOS[cargoOf(pid)];
  const n=clamp(ofn,1,20),sal=saldoOf(grp),pay=master||C.canPay(pid);
- const now=Date.now(),J=jobsOf(grp),busy_=busyIds(grp);
- const lv=lvOf(grp),L=OF_LVS[lv],nextLv=OF_LVS[lv+1],sm=specMods(grp);
+ const now=Date.now(),actJ=activeJobsOf(grp,now),rdyJ=readyJobsOf(grp,now),busy_=busyIds(grp,now);
+ const gLv=lvOf(grp),uLv=userLvOf(grp,pid),lv=uLv||gLv,L=OF_LVS[lv],nextLv=OF_LVS[gLv+1],sm=specMods(grp);
  const intg=intOf(grp),wPen=wearDtOf(intg),repCost=repCostOf(intg,pid);
  const intCls=intg<20?"red":intg<40?"gold":"ok";
  const intBg=intg<20?"var(--red)":intg<40?"var(--acc)":"var(--ok)";
@@ -524,41 +716,58 @@ function view(){
  const canRepeat=lastR&&bpUnlocked(lastR,grp)&&(master||lastR.tier<=Cg.t);
  const t3Total=AMMO.filter(r=>r.tier==3).length,t3Open=AMMO.filter(r=>r.tier==3&&bpUnlocked(r,grp)).length;
 
- const jobs=J.map(j=>{
-  const end=j.t0+j.dur,left=end-now,mine=j.by==pid;
+ /* Lotes nas bancadas agora (tempo correndo) */
+ const activeHtml=actJ.map(j=>{
+  const end=j.t0+j.dur,left=end-now;
   const names=wk(j).map(k=>P[k]).join(" e ");
   const destTxt=j.dest&&j.dest!=j.by&&P[j.dest]?` · para ${P[j.dest]}`:"";
   const mLab=(OF_MODES[j.mode]||OF_MODES.normal).l;
   const techTag=j.help&&isTech(j.help)?` <span class="tag ok">DUPLA TÉCNICA</span>`:"";
-  let st,btn="";
+  const pg=clamp((now-j.t0)/j.dur*100,0,100);
+  return `<div class="it">${C.ic({n:j.n,c:"muni"})}<div class="g">
+   <b>${C.N(j.qty)}× ${C.E(j.n)}</b> <span class="tag">${C.E(mLab)}</span>${techTag}<br>
+   <span class="dim">${C.E(names)} · ${wk(j).length>1?"em dupla":"sozinho"}${C.E(destTxt)}</span><br>
+   <span class="dim">Produzindo · <span data-of-end="${end}" data-of-t0="${j.t0}" data-of-k="txt">faltam ${fmtDur(left)}</span></span>
+   <div class="bar"><i data-of-end="${end}" data-of-t0="${j.t0}" style="width:${pg}%"></i></div>
+  </div><div class="col">${master?`<button data-of="now" data-id="${C.E(j.id)}">Concluir agora</button><button data-of="cancel" data-id="${C.E(j.id)}">Cancelar</button>`:""}</div></div>`;
+ }).join("");
+
+ /* Lotes PRONTOS (bancada já está livre! #4 e #5) */
+ const readyHtml=rdyJ.map(j=>{
+  const mine=j.by==pid,names=wk(j).map(k=>P[k]).join(" e ");
+  const dest=j.dest&&P[j.dest]?j.dest:j.by;
+  const destTxt=dest!=j.by?` · para ${P[dest]}`:"";
+  const mLab=(OF_MODES[j.mode]||OF_MODES.normal).l;
+  let st="",btns="";
   if(j.res){
    const parts=[];
    if(j.res.good)parts.push(`${C.N(j.res.good)} ${j.res.cal?"[Calibrada]":"boas"}`);
    if(j.res.improv)parts.push(`${C.N(j.res.improv)} [Improvisada]`);
    if(j.res.bonus)parts.push(`+${j.res.bonus} crít.`);
    else if(j.res.lost)parts.push(`${j.res.lost} quebraram`);
-   st=`Teste feito: ${parts.join(" · ")||"tudo quebrou"}.`;
-   btn=mine?`<button class="p" data-of="col" data-id="${C.E(j.id)}">${j.dest&&j.dest!=j.by?"Enviar lote":"Recolher"}</button>`:"";
-  }else if(left>0){
-   st=`Produzindo · <span data-of-end="${end}" data-of-t0="${j.t0}" data-of-k="txt">faltam ${fmtDur(left)}</span>`;
+   st=`Testado: ${parts.join(" · ")||"tudo quebrou"}.`;
+   if(mine)btns+=`<button class="p" data-of="col" data-id="${C.E(j.id)}">${dest!=j.by?"Enviar lote":"Recolher"}</button>`;
+   else if(master)btns+=`<button class="p" data-of="mcol" data-id="${C.E(j.id)}">Entregar p/ ${C.E(P[dest])}</button>`;
+   if(master)btns+=`<button data-of="free" data-id="${C.E(j.id)}">Liberar</button>`;
   }else{
-   st="Pronta. Falta o teste de qualidade.";
-   btn=mine?`<button class="p" data-of="end" data-id="${C.E(j.id)}">Testar qualidade</button>`:"";
+   st="Pronto! Bancada já liberada · falta o teste de qualidade.";
+   if(mine||master)btns+=`<button class="p" data-of="end" data-id="${C.E(j.id)}">Testar qualidade</button>`;
+   if(master)btns+=`<button data-of="cancel" data-id="${C.E(j.id)}">Cancelar</button>`;
   }
-  const pg=clamp((now-j.t0)/j.dur*100,0,100);
-  return `<div class="it">${C.ic({n:j.n,c:"muni"})}<div class="g">
-   <b>${C.N(j.qty)}× ${C.E(j.n)}</b> <span class="tag">${C.E(mLab)}</span>${techTag}<br>
-   <span class="dim">${C.E(names)} · ${wk(j).length>1?"em dupla":"sozinho"}${C.E(destTxt)}</span><br>
+  return `<div class="it of-ready-it">${C.ic({n:j.n,c:"muni"})}<div class="g">
+   <b>${C.N(j.qty)}× ${C.E(j.n)}</b> <span class="tag gold">PRONTO</span> <span class="tag">${C.E(mLab)}</span><br>
+   <span class="dim">${C.E(names)}${C.E(destTxt)}</span><br>
    <span class="dim">${st}</span>
-   ${!j.res&&left>0?`<div class="bar"><i data-of-end="${end}" data-of-t0="${j.t0}" style="width:${pg}%"></i></div>`:""}
-   ${!mine?`<br><span class="dim">Só ${C.E(P[j.by])} finaliza.</span>`:""}
-  </div><div class="col">${btn}${master&&!j.res&&left>0?`<button data-of="now" data-id="${C.E(j.id)}">Concluir agora</button>`:""}${master&&!j.res?`<button data-of="cancel" data-id="${C.E(j.id)}">Cancelar</button>`:""}</div></div>`;
+   ${!mine&&!master?`<br><span class="dim">Aguardando ${C.E(P[j.by])} finalizar.</span>`:""}
+  </div><div class="col">${btns}</div></div>`;
  }).join("");
 
+ /* Painel Nova Produção (#7, #9, #10) */
  const R0=ofp&&AMMO.find(x=>x.n==ofp);
  const panel=R0?(()=>{
   const q=R0.lote*n,baseCost=costOf(R0,pid,n,grp);
   const mi=matInfo(d,pid,baseCost),c=Math.max(0,baseCost-mi.disc);
+  const leftScrap=sal-c;
   const others=Object.keys(P).filter(k=>k!=pid);
   const duo=!!ofh&&others.includes(ofh);
   const techHelp=duo&&isTech(ofh);
@@ -575,15 +784,19 @@ function view(){
   const mast=dtInfo.mast;
   const mastBar=mast.next
    ?`Maestria em ${C.E(R0.n)}: <b>${mast.l}</b> (${mast.pts}/${mast.next} prod.)${mast.dt?` · DT ${mast.dt}`:""}`
-   :`Maestria em ${C.E(R0.n)}: <b class="ok">Especialista ★</b> (${mast.pts} prod. · DT −2 · −10% tempo)`;
+   :`Maestria em ${C.E(R0.n)}: <b class="ok">Especialista</b> (${mast.pts} prod. · DT −2 · −10% tempo)`;
   const oddsDetail=workers.length==1
    ?`Sua INT: <b>${fmtMod(odds.mods[0])}</b> · Precisa tirar <b>${odds.needs[0]}+</b> no d20`
    :`${workers.map((k,i)=>`${C.E(P[k])} (INT ${fmtMod(odds.mods[i])}, ${odds.needs[i]}+)`).join(" · ")} · <b>${techHelp?"Melhor vale":"Pior vale"}</b>`;
   const needBanc=duo?2:1;
   const workerBusy=busy_.includes(pid)||(duo&&busy_.includes(ofh));
-  const mustQueue=workerBusy||freeBanc(grp)<needBanc;
-  const queueFull=!!grp.ofQueue;
+  const mustQueue=workerBusy||freeBanc(grp,now)<needBanc;
+  const qLen=queueOf(grp).length,queueFull=qLen>=OF_MAX_QUEUE;
   const critBonusPct=Math.round(((OF_MODES[ofm]||OF_MODES.normal).crit+sm.crit)*100);
+  const maxLotes=calcMaxBatches(R0,pid,dest,d,grp);
+
+  /* explicação simples da DT (#10) */
+  const dtExplain=dtInfo.parts.map(p=>p.raw?`<span>${p.l} <b>${p.v}</b></span>`:`<span class="${p.v<0?"ok":"red"}">${p.l} <b>${p.v>0?"+"+p.v:"−"+Math.abs(p.v)}</b></span>`).join(" · ")+` = <b>DT ${dtInfo.dt}</b>`;
 
   const matSection=mi.mats.length?`
    <div class="lab" style="font-size:11px;margin-top:8px">Materiais da mochila (desconto até 50%)</div>
@@ -597,36 +810,57 @@ function view(){
     <button data-of="matq" data-id="1" aria-label="Mais material">+</button>
    </div>`:""}`:"";
 
-  return `<div class="card editing" id="of-panel"><div class="lab">${ofOrderId?"Assumindo pedido":"Nova produção"}</div>
-   <p><b>${C.N(q)}× ${C.E(R0.n)}</b> · ${mi.disc?`<s>${C.N(baseCost)}</s> <b class="ok">${C.N(c)}</b>`:`<b>${C.N(c)}</b>`} sucata · ${C.N(slNeed)} slots · <b>${fmtDur(dur)}</b> · <span class="dim">−${wear}% bancada</span></p>
-   <p class="dim" style="margin:0 0 6px;font-size:12px">${mastBar}</p>
-   <div class="of-odds of-odds-${oddsCls}">
-    <div class="row"><span class="g">DT ${dtInfo.dt} · ${oddsDetail}</span><b>${odds.perfPct}% perfeito</b></div>
-    <small>Crítico (20 nat.): ${odds.critPct}% → +${critBonusPct}% balas [Calibrada]${techHelp?" · Ajuda técnica ativa!":""}</small>
+  return `<div class="card editing" id="of-panel"><div class="lab">${ofOrderId?"Assumindo pedido":"Nova produção"} · ${C.E(R0.n)}</div>
+   <div class="lab" style="font-size:11px;margin-top:6px">Quantidade de lotes (${C.N(q)} balas)</div>
+   <div class="row of-batch-row">
+    <button data-of="q" data-id="-1" aria-label="Menos 1 lote">−1</button>
+    <b class="of-batch-n">×${n}</b>
+    <button data-of="q" data-id="1">+1</button>
+    <button data-of="q" data-id="5">+5</button>
+    <button data-of="qmax" data-id="${maxLotes}">Máx (${maxLotes})</button>
    </div>
+   <p class="dim" style="margin:4px 0 6px;font-size:12px">${mastBar}</p>
+
+   <div class="of-odds of-odds-${oddsCls}">
+    <div class="row"><span class="g">${oddsDetail}</span><b>${odds.perfPct}% perfeito</b></div>
+    <small>Crítico (20 nat.): ${odds.critPct}% → +${critBonusPct}% [Calibrada]${techHelp?" · Ajuda técnica!":""}</small>
+    <div class="of-dt-exp">${dtExplain}</div>
+   </div>
+
    <div class="lab" style="font-size:11px;margin-top:6px">Quem fabrica</div>
    <div class="chips">
     <button data-of="help" data-id="" class="${duo?"":"on"}">Sozinho · ${fmtDur(durOf(R0,n,false,lv,ofm,pid,grp))}</button>
-    ${others.map(k=>`<button data-of="help" data-id="${k}" class="${ofh==k?"on":""}">Com ${C.E(P[k])}${isTech(k)?" ★":""}${busy_.includes(k)?" (ocup.)":""} · ${fmtDur(durOf(R0,n,true,lv,ofm,pid,grp))}</button>`).join("")}
+    ${others.map(k=>`<button data-of="help" data-id="${k}" class="${ofh==k?"on":""}">Com ${C.E(P[k])}${isTech(k)?" [TEC]":""}${busy_.includes(k)?" (ocup.)":""} · ${fmtDur(durOf(R0,n,true,lv,ofm,pid,grp))}</button>`).join("")}
    </div>
-   ${others.some(isTech)?`<p class="dim" style="margin:0 0 6px;font-size:11.5px">★ Ajudante Armeiro/Engenheiro: em dupla vale o <b>melhor</b> resultado dos dois.</p>`:""}
+   ${others.some(isTech)?`<p class="dim" style="margin:0 0 6px;font-size:11.5px">Ajudante Armeiro/Engenheiro [TEC]: em dupla vale o <b>melhor</b> resultado.</p>`:""}
+
    <div class="lab" style="font-size:11px;margin-top:6px">Ritmo de trabalho</div>
    <div class="chips">
     ${Object.entries(OF_MODES).map(([k,v])=>`<button data-of="mode" data-id="${k}" class="${ofm==k?"on":""}">${C.E(v.l)}</button>`).join("")}
    </div>
-   <p class="dim" style="margin:4px 0 6px">${C.E((OF_MODES[ofm]||OF_MODES.normal).desc)}</p>
+   <p class="dim" style="margin:4px 0 6px;font-size:12px">${C.E((OF_MODES[ofm]||OF_MODES.normal).desc)}</p>
+
    <div class="lab" style="font-size:11px;margin-top:6px">Entregar para</div>
    <div class="chips">
     ${Object.keys(P).map(k=>`<button data-of="dest" data-id="${k}" class="${dest==k?"on":""}">${k==pid?P[k]+" (eu)":C.E(P[k])}</button>`).join("")}
    </div>
    ${matSection}
-   ${dtInfo.wPen?`<div class="of-warn">Bancadas desgastadas (${intg}%): DT +${dtInfo.wPen}. Faça manutenção antes para melhorar a chance.</div>`:""}
-   ${dtInfo.tired?`<div class="over-rp sleep-rp" style="margin:6px 0">Privação de sono ativa em quem fabrica: DT +2 no teste de qualidade.</div>`:""}
-   ${dtInfo.cPen?`<div class="of-warn">Condições de RP (${dtInfo.condList.map(x=>C.E(x.l)+" +"+x.v).join(", ")}): DT +${dtInfo.cPen} no teste.</div>`:""}
-   ${noFitOwn?`<div class="of-warn">Aviso: hoje faltam slots na sua mochila para ${C.N(slNeed)} slots. Libere espaço antes de recolher ou mande para outro sobrevivente.</div>`:""}
-   <p class="dim">Qualidade: 20 nat. gera lote <b>[Calibrada]</b> com bônus; falha parcial salva metade das perdas como <b>[Improvisada]</b>; 1 nat. quebra tudo.</p>
-   <div class="row">${mustQueue
-    ?(queueFull?`<button class="g" disabled>Bancadas e fila (1/1) ocupadas</button>`:`<button class="p g" data-of="queue">Colocar na fila (1 vaga)</button>`)
+   ${dtInfo.wPen?`<div class="of-warn">Bancadas desgastadas (${intg}%): DT +${dtInfo.wPen}.</div>`:""}
+   ${dtInfo.tired?`<div class="over-rp sleep-rp" style="margin:6px 0">Privação de sono ativa: DT +2.</div>`:""}
+   ${dtInfo.cPen?`<div class="of-warn">Condições de RP (${dtInfo.condList.map(x=>C.E(x.l)+" +"+x.v).join(", ")}): DT +${dtInfo.cPen}.</div>`:""}
+   ${noFitOwn?`<div class="of-warn">Aviso: faltam slots na sua mochila para ${C.N(slNeed)} slots.</div>`:""}
+
+   <div class="of-sum">
+    <div><b class="${leftScrap<0?"red":""}">${C.N(c)}</b><span>Custo sucata</span></div>
+    <div><b class="${leftScrap<0?"red":"ok"}">${C.N(leftScrap)}</b><span>Sucata sobra</span></div>
+    <div><b>${fmtDur(dur)}</b><span>Tempo</span></div>
+    <div><b class="${noFitOwn?"red":""}">${C.N(slNeed)} sl</b><span>Espaço (${C.N(q)} un.)</span></div>
+    <div><b class="${oddsCls}">${odds.perfPct}%</b><span>Chance perfeito</span></div>
+    <div><b>−${wear}%</b><span>Desgaste</span></div>
+   </div>
+
+   <div class="row" style="margin-top:8px">${mustQueue
+    ?(queueFull?`<button class="g" disabled>Bancadas e fila (${OF_MAX_QUEUE}/${OF_MAX_QUEUE}) cheias</button>`:`<button class="p g" data-of="queue">Entrar na fila (#${qLen+1}/${OF_MAX_QUEUE})</button>`)
     :`<button class="p g" data-of="go">Iniciar produção</button>`}<button data-of="x">Cancelar</button></div>
   </div>`;
  })():"";
@@ -639,12 +873,14 @@ function view(){
    <span class="dim">${C.E(new Date(h.at).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))}</span></div>`).join("")}
  </details></div>`:"";
 
- return `<div class="card">${C.av(pid,"ph")}<div class="lab">Oficina de munição <span class="of-lv">NV.${lv} ${C.E(L.l)}</span></div>
+ const subNav=`<div class="chips"><button data-of="sub" data-id="muni" class="${ofSub=="muni"?"on":""}">Munição${rdyJ.length?` (${rdyJ.length} pronto)`:""}</button><button data-of="sub" data-id="armas" class="${ofSub=="armas"?"on":""}">Melhorias de Armas</button></div>`;
+ if(ofSub=="armas")return subNav+weaponsView(pid,d,grp,master,pay);
+ return `${subNav}<div class="card">${C.av(pid,"ph")}<div class="lab">Oficina de munição <span class="of-lv">NV.${lv} ${C.E(L.l)}${uLv?" · INDIV.":""}</span></div>
   <p class="dim">${C.E(P[pid])} é <b>${C.E(Cg.l)}</b>. ${C.E(Cg.x)} ${C.E(L.desc)}${master?" Como mestre, você fabrica qualquer nível.":""}</p>
   <div class="stat">
    <div><b>${C.N(sal)}</b><span>Sucata do grupo</span></div>
    <div><b>${C.N(Math.max(0,C.free(d)))}</b><span>Slots livres</span></div>
-   <div><b>${freeBanc(grp)}/${bancOf(grp)}</b><span>Bancadas livres</span></div>
+   <div><b>${freeBanc(grp,now)}/${bancOf(grp)}</b><span>Bancadas livres</span></div>
   </div>
   ${specsBlock(grp,lv,pay,master)}
   <div class="of-int">
@@ -659,40 +895,45 @@ function view(){
   </div>
   ${canRepeat?`<button class="of-rep-btn" data-of="repeat" style="width:100%;margin-top:8px">↻ Repetir último: ${C.N(lastR.lote*(lastCfg.lotes||1))}× ${C.E(lastR.n)} (${C.E((OF_MODES[lastCfg.mode]||OF_MODES.normal).l)})</button>`:""}
   ${pay?"":`<p class="red">Você não pode mexer na sucata do grupo. Peça ao mestre.</p>`}
-  ${nextLv&&pay?`<button class="of-up" data-of="up" style="width:100%;margin-top:8px">Melhorar para Nv. ${lv+1} (${C.E(nextLv.l)}) · ${C.N(nextLv.custo)} sucata</button>`:""}
-  ${master?`<div class="row" style="margin-top:6px">
-   <button data-of="bn" data-id="-1" aria-label="Menos bancadas">−</button>
-   <span class="g dim" style="text-align:center">Bancadas: ${bancOf(grp)}</span>
-   <button data-of="bn" data-id="1" aria-label="Mais bancadas">+</button>
-  </div>
-  <div class="row" style="margin-top:6px">
-   <button data-of="lv" data-id="-1" aria-label="Diminuir nível">−Nv</button>
-   <span class="g dim" style="text-align:center">Nível (mestre): ${lv}/3</span>
-   <button data-of="lv" data-id="1" aria-label="Aumentar nível">+Nv</button>
-  </div>
-  <div class="row" style="margin-top:6px">
-   <button data-of="int" data-id="-20">−20% desg.</button>
-   <span class="g dim" style="text-align:center">Desgaste (mestre)</span>
-   <button data-of="int" data-id="100">100%</button>
-  </div>
-  <div class="row" style="margin-top:6px">
-   <span class="g dim" style="font-size:12px">Projetos Especiais: <b>${t3Open}/${t3Total}</b></span>
-   <button class="mini-b" data-of="bpall" data-id="${t3Open<t3Total?"1":"0"}">${t3Open<t3Total?"Liberar todos":"Trancar todos"}</button>
+  ${nextLv&&pay?`<button class="of-up" data-of="up" style="width:100%;margin-top:8px">Melhorar Oficina (todos) p/ Nv. ${gLv+1} (${C.E(nextLv.l)}) · ${C.N(nextLv.custo)} sucata</button>`:""}
+  ${master?`<div class="of-mctrl">
+   <div class="lab" style="font-size:11px;margin-bottom:4px">Controles do Mestre (sem gastar sucata)</div>
+   <div class="row">
+    <span class="dim" style="font-size:12px">Bancadas (todos):</span>
+    <button class="mini-b" data-of="bn" data-id="-1">−</button>
+    <b>${bancOf(grp)}</b>
+    <button class="mini-b" data-of="bn" data-id="1">+</button>
+    <button class="mini-b" data-of="bnset" data-id="2" title="Voltar para 2">2</button>
+   </div>
+   <div class="row" style="margin-top:6px">
+    <span class="dim" style="font-size:12px">Nível (todos):</span>
+    ${[1,2,3].map(k=>`<button class="mini-b${gLv==k?" p":""}" data-of="lvset" data-id="${k}">Nv.${k}</button>`).join("")}
+   </div>
+   <div class="row" style="margin-top:6px">
+    <span class="dim" style="font-size:12px">Só ${C.E(P[pid])}:</span>
+    ${[[0,"Auto"],[1,"Nv.1"],[2,"Nv.2"],[3,"Nv.3"]].map(([k,l])=>`<button class="mini-b${uLv==k?" p":""}" data-of="ulv" data-id="${k}">${l}</button>`).join("")}
+   </div>
+   <div class="row" style="margin-top:6px">
+    <span class="dim" style="font-size:12px">Cargo ${C.E(P[pid])}:</span>
+    <select data-cargo="${pid}" class="g" aria-label="Cargo de ${C.E(P[pid])}">${Object.entries(CARGOS).map(([k,v])=>`<option value="${k}" ${k==cargoOf(pid)?"selected":""}>${C.E(v.l)}</option>`).join("")}</select>
+   </div>
+   <div class="row" style="margin-top:6px">
+    <button class="mini-b" data-of="int" data-id="-20">−20% desg.</button>
+    <button class="mini-b" data-of="int" data-id="100">Desg. 100%</button>
+    <button class="mini-b g" data-of="bpall" data-id="${t3Open<t3Total?"1":"0"}">Proj: ${t3Open}/${t3Total} (${t3Open<t3Total?"Liberar":"Trancar"})</button>
+   </div>
   </div>`:""}
-  <div class="row" style="margin-top:6px">
-   <button data-of="q" data-id="-1" aria-label="Menos lotes">−</button>
-   <span class="g dim" style="text-align:center">Lotes: ×${n}</span>
-   <button data-of="q" data-id="1" aria-label="Mais lotes">+</button>
-  </div>
  </div>
- ${stockCard(pid)}
- ${ordersCard(pid)}
- ${J.length?`<div class="card"><div class="lab">Em produção</div>${jobs}</div>`:""}
- ${queueCard(pid)}
+ ${rdyJ.length?`<div class="card of-ready-card"><div class="lab">Prontos para teste / coleta (${rdyJ.length})</div>${readyHtml}</div>`:""}
+ ${actJ.length?`<div class="card"><div class="lab">Nas bancadas agora (${actJ.length})</div>${activeHtml}</div>`:""}
+ ${queueCard(pid,now)}
  ${panel}
+ ${ordersCard(pid)}
+ ${stockCard(pid)}
  <input data-of-s placeholder="Filtrar calibre (ex.: 9mm, 12, perfurante…)" value="${C.E(ofSearch)}" autocomplete="off">
  <div class="chips">${[[0,"Todas"],[1,"Básica"],[2,"Pesada"],[3,"Especial"]].map(([k,l])=>`<button data-of="t" data-id="${k}" class="${oftier==k?"on":""}">${l}</button>`).join("")}</div>
- <div id="of-list">${listHtml(pid,n,sal,lv)}</div>
+ <div id="of-list">${listHtml(pid,sal,lv)}</div>
+ ${rulesCard(grp,master)}
  ${recycleCard(pid,d)}
  ${histCard}`;
 }
@@ -700,14 +941,16 @@ function view(){
 /* ---------- eventos ---------- */
 document.addEventListener("input",e=>{
  if(!C)return;
- if(e.target?.dataset?.ofS!==undefined){
+ const D=e.target?.dataset||{};
+ if(D.ofS!==undefined){
   ofSearch=e.target.value;
   const box=document.getElementById("of-list");
   if(box){
    const pid=C.who(),grp=C.grp();
-   if(pid)box.innerHTML=listHtml(pid,clamp(ofn,1,20),saldoOf(grp),lvOf(grp));
+   if(pid)box.innerHTML=listHtml(pid,saldoOf(grp),lvOf(grp));
   }
  }
+ if(D.ofr=="cal"||D.ofr=="imp"){rForm[D.ofr]=e.target.value;rForm.dirty=true}
 });
 
 async function startOrQueue(isQueue){
@@ -723,7 +966,7 @@ async function startOrQueue(isQueue){
  const custo=Math.max(0,baseCost-mi.disc);
  const help=ofh&&ofh!=pid&&P[ofh]?ofh:"";
  const dest=ofdest&&P[ofdest]?ofdest:pid;
- const lv=lvOf(grp),mode=OF_MODES[ofm]?ofm:"normal";
+ const lv=lvFor(grp,pid),mode=OF_MODES[ofm]?ofm:"normal";
  const intg=intOf(grp),wear=wearOf(R,n,mode);
  const sal=saldoOf(grp);
  if((custo>=10000||custo>sal*.25)&&!C.sure((isQueue?"ofq":"of")+R.n+n+help+mode+custo)){
@@ -737,13 +980,16 @@ async function startOrQueue(isQueue){
   mode,lv,intg,t0:Date.now(),dur:durOf(R,n,!!help,lv,mode,pid,grp),custo
  };
  const ok=await C.txG(o=>{
+  const now_=Date.now();
   if(saldoOf(o)<custo)return "Sucata insuficiente: precisa de "+C.N(custo)+" e o grupo tem "+C.N(saldoOf(o))+".";
   const matTxt=matUsed?` · material: ${matUsed.q}× ${matUsed.n} (−${C.N(matUsed.disc)})`:"";
   if(isQueue){
-   if(o.ofQueue)return "A fila de espera (1/1) já está ocupada.";
-   return{
+   const curQ=queueOf(o);
+   if(curQ.length>=OF_MAX_QUEUE)return `A fila de espera (${OF_MAX_QUEUE}/${OF_MAX_QUEUE}) está cheia.`;
+   const next={
     ...o,
-    ofQueue:job,
+    ofQueue:null,
+    ofQueues:[...curQ,job],
     ofOrders:takeOrderId?ordersOf(o).filter(x=>x.id!=takeOrderId):ordersOf(o),
     log:[...(o.log||[]).filter(x=>x.id!=job.id),{
      id:job.id,
@@ -751,11 +997,12 @@ async function startOrQueue(isQueue){
      v:-custo
     }]
    };
+   return promoteQueue(next,now_);
   }
-  const bz=busyIds(o);
+  const bz=busyIds(o,now_);
   if(bz.includes(pid))return P[pid]+" já está trabalhando numa bancada.";
   if(help&&bz.includes(help))return P[help]+" já está ocupado numa bancada.";
-  if(freeBanc(o)<(help?2:1))return "Sem bancada livre. Coloque na fila ou espere uma produção terminar.";
+  if(freeBanc(o,now_)<(help?2:1))return "Sem bancada livre. Coloque na fila ou espere uma produção terminar.";
   return{
    ...o,
    ofInt:clamp(intOf(o)-wear,0,100),
@@ -779,7 +1026,7 @@ async function startOrQueue(isQueue){
   }
   saveLastJob(pid,{n:R.n,lotes:n,help,mode,dest});
   reset();
-  C.say(isQueue?"Lote engatilhado na fila! Inicia sozinho quando a bancada liberar.":"Produção iniciada. Pronta em "+fmtDur(job.dur)+".",5000);
+  C.say(isQueue?"Lote adicionado à fila! Inicia sozinho quando a bancada liberar.":"Produção iniciada. Pronta em "+fmtDur(job.dur)+".",5000);
  }
 }
 
@@ -792,17 +1039,97 @@ async function onClick(e){
  const pid=C.who(),master=C.master(),grp=C.grp();
 
  if(a=="q"){ofn=clamp(ofn+(+id||0),1,20);C.draw();return}
+ if(a=="qmax"){ofn=clamp(+id||1,1,20);C.draw();return}
  if(a=="t"){oftier=+id||0;C.draw();return}
- if(a=="prep"){ofp=id;ofh="";ofm="normal";ofdest=pid||"";ofMat=null;ofOrderId=null;C.draw();document.getElementById("of-panel")?.scrollIntoView({behavior:"smooth",block:"nearest"});return}
+ if(a=="fav"){toggleFav(pid,id);C.draw();return}
+ if(a=="prep"){ofn=1;ofp=id;ofh="";ofm="normal";ofdest=pid||"";ofMat=null;ofOrderId=null;C.draw();document.getElementById("of-panel")?.scrollIntoView({behavior:"smooth",block:"nearest"});return}
  if(a=="x"){reset();C.draw();return}
  if(a=="help"){ofh=id;C.draw();return}
  if(a=="mode"){ofm=OF_MODES[id]?id:"normal";C.draw();return}
  if(a=="dest"){ofdest=P[id]?id:pid;C.draw();return}
  if(a=="mat"){ofMat=id?{id,q:1}:null;C.draw();return}
  if(a=="matq"){if(ofMat){ofMat.q=Math.max(1,(ofMat.q||1)+(+id||0));C.draw()}return}
- if(a=="bn"){if(!master)return;C.txG(o=>({...o,bancadas:clamp(bancOf(o)+(+id||0),1,8)}));return}
+ if(a=="sub"){ofSub=id=="armas"?"armas":"muni";C.draw();return}
+ if(a=="bn"){if(!master)return;C.txG(o=>promoteQueue({...o,bancadas:clamp(bancOf(o)+(+id||0),1,8)}));return}
+ if(a=="bnset"){if(!master)return;C.txG(o=>promoteQueue({...o,bancadas:clamp(+id||2,1,8)}));C.say("Bancadas definidas para "+clamp(+id||2,1,8)+".",2500);return}
+ if(a=="lvset"){if(!master)return;const nl=clamp(+id||1,1,3);C.txG(o=>({...o,ofLv:nl}));C.say("Oficina de todos definida para Nv. "+nl+".",2500);return}
+ if(a=="ulv"){
+  if(!master||!pid)return;
+  const nl=clamp(+id||0,0,3);
+  C.txG(o=>{
+   const m={...(o.ofUserLv||{})};
+   if(nl===0)delete m[pid];else m[pid]=nl;
+   return{...o,ofUserLv:m};
+  });
+  C.say(nl?`Bancada individual de ${P[pid]} definida para Nv. ${nl}.`:`${P[pid]} voltou a usar o nível geral da Oficina.`,3000);
+  return;
+ }
+ if(a=="mexp"){
+  if(!master||!pid)return;
+  const[nm,dv]=String(id||"").split("|"),delta=+dv||0;
+  C.mod(d=>{
+   d.ofExp={...(d.ofExp||{})};
+   d.ofExp[nm]=Math.max(0,(d.ofExp[nm]||0)+delta);
+   C.note(d,`Maestria em ${nm}: ${d.ofExp[nm]} prod.`);
+  });
+  return;
+ }
+ if(a=="wmod"){
+  const[wid,mid]=String(id||"").split("|");
+  const m=WPN_MODS.find(x=>x.id==mid);if(!m)return;
+  const cur=C.plain()[pid],w=cur?.items.find(x=>x.id==wid);if(!w)return;
+  const curMods=Array.isArray(w.mods)?w.mods:[],lim=w.c=="unica"?1:2;
+  if(curMods.includes(mid)||curMods.length>=lim)return;
+  if(!master&&!C.canPay(pid)){C.say("Você não pode mexer na sucata do grupo.");return}
+  const disc=CARGOS[cargoOf(pid)].d||0;
+  const custo=master?0:Math.ceil(m.custo*(1-disc/100));
+  if(custo>0&&!C.sure("wmod"+wid+mid)){C.say(`Instalar ${m.l} em ${w.n} por ${C.N(custo)} sucata? Toque de novo.`,4500);return}
+  if(custo>0){
+   const ok=await C.txG(o=>{
+    if(saldoOf(o)<custo)return "Sucata insuficiente: precisa de "+C.N(custo)+".";
+    return{...o,log:[...(o.log||[]),{id:C.uid(),t:`Melhoria de arma: ${m.l} em ${w.n} (${P[pid]})`,v:-custo}]};
+   });
+   if(!ok)return;
+  }
+  C.mod(d=>{
+   const it=d.items.find(x=>x.id==wid);if(!it)return;
+   it.mods=[...(Array.isArray(it.mods)?it.mods:[]),mid];
+   if(m.slotDelta)it.s=Math.max(1,C.r2(it.s+m.slotDelta));
+   const tag=`[${m.l}: ${m.eff}]`;
+   it.desc=it.desc?(it.desc+" · "+tag):tag;
+   C.note(d,`Instalou ${m.l} em ${it.n}`);
+  },()=>{
+   C.logDiary&&C.logDiary("prod",`${P[pid]} instalou ${m.l} em ${w.n}.`);
+   C.say(`${m.l} instalada em ${w.n}!`,3500);
+  });
+  return;
+ }
+ if(a=="wrem"){
+  const[wid,mid]=String(id||"").split("|");
+  const m=WPN_MODS.find(x=>x.id==mid);if(!m)return;
+  if(!C.sure("wrem"+wid+mid)){C.say(`Remover ${m.l} desta arma? Toque de novo.`,4000);return}
+  C.mod(d=>{
+   const it=d.items.find(x=>x.id==wid);if(!it||!Array.isArray(it.mods))return;
+   if(!it.mods.includes(mid))return;
+   it.mods=it.mods.filter(x=>x!=mid);
+   if(m.slotDelta)it.s=Math.max(1,C.r2(it.s-m.slotDelta));
+   const tag=`[${m.l}: ${m.eff}]`;
+   if(it.desc)it.desc=it.desc.replace(" · "+tag,"").replace(tag+" · ","").replace(tag,"").trim();
+   C.note(d,`Removeu ${m.l} de ${it.n}`);
+  });
+  return;
+ }
  if(a=="lv"){if(!master)return;C.txG(o=>({...o,ofLv:clamp(lvOf(o)+(+id||0),1,3)}));return}
  if(a=="int"){if(!master)return;const d=+id||0;C.txG(o=>({...o,ofInt:d>=100?100:clamp(intOf(o)+d,0,100)}));return}
+
+ /* --- salvar regras de qualidade (#13) --- */
+ if(a=="rsave"){
+  if(!master)return;
+  const cal=rForm.cal.trim()||DEF_RULES.cal,imp=rForm.imp.trim()||DEF_RULES.imp;
+  rForm.dirty=false;
+  await C.txG(o=>({...o,ammoRules:{cal,imp}}));
+  C.say("Regras de [Calibrada] e [Improvisada] salvas!",3000);return;
+ }
 
  /* --- repetir último lote --- */
  if(a=="repeat"){
@@ -855,46 +1182,48 @@ async function onClick(e){
   return;
  }
 
- /* --- fila de espera --- */
+ /* --- fila multi-vaga (#6) --- */
  if(a=="qstart"){
   const ok=await C.txG(o=>{
-   if(!o.ofQueue)return "A fila está vazia.";
-   const nxt=promoteQueue(o);
-   if(nxt===o)return "Ainda não há bancada ou trabalhador livre.";
-   return nxt;
+   const qList=queueOf(o),idx=qList.findIndex(x=>x.id==id);
+   if(idx<0)return "Item não está mais na fila.";
+   const q=qList[idx],now_=Date.now(),bz=busyIds(o,now_),need=q.help?2:1;
+   if(freeBanc(o,now_)<need||bz.includes(q.by)||(q.help&&bz.includes(q.help)))return "Ainda não há bancada ou trabalhador livre.";
+   const lv=lvOf(o),intg=intOf(o),R=AMMO.find(x=>x.n==q.n),wear=R?wearOf(R,q.lotes||1,q.mode||"normal"):5;
+   const active={...q,lv,intg,t0:now_};
+   const nextQ=qList.filter(x=>x.id!=id);
+   return{...o,ofQueue:null,ofQueues:nextQ,ofInt:clamp(intg-wear,0,100),jobs:[...jobsOf(o).filter(x=>x.id!=active.id),active]};
   });
   if(ok)C.say("Produção da fila iniciada!",3500);
   return;
  }
+ if(a=="qup"){
+  if(!master)return;
+  C.txG(o=>{
+   const qList=[...queueOf(o)],idx=qList.findIndex(x=>x.id==id);
+   if(idx<=0)return o;
+   [qList[idx-1],qList[idx]]=[qList[idx],qList[idx-1]];
+   return{...o,ofQueue:null,ofQueues:qList};
+  });return;
+ }
  if(a=="qcancel"){
-  const q=grp.ofQueue;if(!q)return;
+  const q=queueOf(grp).find(x=>x.id==id);if(!q)return;
   if(!master&&q.by!=pid)return;
-  if(!C.sure("qcancel"))return;
+  if(!C.sure("qcancel"+id))return;
   await C.txG(o=>{
-   if(!o.ofQueue)return "A fila já está vazia.";
-   const qq=o.ofQueue;
+   const curQ=queueOf(o),qq=curQ.find(x=>x.id==id);
+   if(!qq)return "Item não está mais na fila.";
    return{
-    ...o,ofQueue:null,
+    ...o,ofQueue:null,ofQueues:curQ.filter(x=>x.id!=id),
     log:[...(o.log||[]).filter(x=>x.id!="rfq"+qq.id),{id:"rfq"+qq.id,t:"Fila cancelada: reembolso de "+qq.qty+"× "+qq.n,v:qq.custo}]
    };
   });
-  C.say("Fila cancelada e sucata reembolsada.",3000);
+  C.say("Item removido da fila e sucata reembolsada.",3000);
   return;
  }
 
  /* --- quadro de encomendas --- */
- if(a=="order"){
-  const R=AMMO.find(x=>x.n==id);if(!R||!pid||!bpUnlocked(R,grp))return;
-  const n=clamp(ofn,1,20),qty=R.lote*n;
-  const ord={id:C.uid(),n:R.n,lotes:n,qty,by:pid,at:Date.now()};
-  const ok=await C.txG(o=>{
-   const list=ordersOf(o);
-   if(list.some(x=>x.by==pid&&x.n==R.n&&x.lotes==n))return "Você já tem um pedido igual aberto.";
-   return{...o,ofOrders:[ord,...list].slice(0,12)};
-  });
-  if(ok)C.say(`Pedido de ${C.N(qty)}× ${R.n} enviado para a Oficina!`,3500);
-  return;
- }
+ if(a=="order"){await quickOrder(id,clamp(ofn,1,20));return}
  if(a=="takeord"){
   const ord=ordersOf(grp).find(x=>x.id==id);if(!ord)return;
   const R=AMMO.find(x=>x.n==ord.n);if(!R)return;
@@ -945,7 +1274,7 @@ async function onClick(e){
   return;
  }
 
- /* --- upgrade de nível da Oficina --- */
+ /* --- upgrade de nível da Oficina (700k / 1.2M) --- */
  if(a=="up"){
   if(!master&&!C.canPay(pid)){C.say("Você não pode mexer na sucata do grupo.");return}
   const nextN=lvOf(grp)+1,next=OF_LVS[nextN];
@@ -957,17 +1286,21 @@ async function onClick(e){
    const lid=C.uid();
    return{...o,ofLv:nextN,ofInt:100,log:[...(o.log||[]),{id:lid,t:`Oficina melhorada: Nv. ${nextN} (${next.l})`,v:-next.custo}]};
   });
-  if(ok)C.say(`Oficina melhorada para ${next.l}! Escolha sua especialização.`,4500);
+  if(ok){
+   C.logDiary&&C.logDiary("prod",`Oficina melhorada para Nv. ${nextN} (${next.l}) por ${C.N(next.custo)} sucata.`);
+   C.say(`Oficina melhorada para ${next.l}! Escolha sua especialização.`,4500);
+  }
   return;
  }
 
  if(a=="go"){await startOrQueue(false);return}
  if(a=="queue"){await startOrQueue(true);return}
 
- /* --- teste de qualidade --- */
+ /* --- teste de qualidade (jogador dono OU mestre #4) --- */
  if(a=="end"){
   const j=jobsOf(grp).find(x=>x.id==id);
-  if(!j||j.res||j.by!=pid||endBusy)return;
+  if(!j||j.res||endBusy)return;
+  if(!master&&j.by!=pid)return;
   if(Date.now()<j.t0+j.dur){C.say("Ainda está produzindo.");return}
   endBusy=true;
   const d20=()=>1+Math.floor(Math.random()*20);
@@ -996,22 +1329,30 @@ async function onClick(e){
    :"nada quebrou";
   const x=ids.map((k,i)=>P[k]+": d20 "+dice[i]+(mods[i]<0?" - ":" + ")+Math.abs(mods[i])+" = "+(dice[i]+mods[i])).join(" · ")
    +` · DT ${dtInfo.dt}${tags?" ("+tags+")":""} · ${resumo}`;
-  const rollEv={who:pid,k:"Qualidade: "+j.n,x,r:ev.r,a:dice,v:dice[ev.wi],s:20,t:Date.now()};
+  const rollOwner=j.by||pid;
+  const rollEv={who:rollOwner,k:"Qualidade: "+j.n,x,r:ev.r,a:dice,v:dice[ev.wi],s:20,t:Date.now()};
 
   const ok=await C.txG(o=>{
    const jj=jobsOf(o).find(y=>y.id==j.id);
    if(!jj)return "Esta produção não existe mais.";
    if(jj.res)return "O teste desta produção já foi feito.";
-   return{...o,jobs:jobsOf(o).map(y=>y.id==j.id?{...y,res:{good,improv,cal,lost,bonus,pct}}:y)};
+   return promoteQueue({...o,jobs:jobsOf(o).map(y=>y.id==j.id?{...y,res:{good,improv,cal,lost,bonus,pct}}:y)});
   });
   endBusy=false;
   if(!ok)return;
-  C.pushRoll(pid,rollEv,P[pid],()=>{C.draw();collectJob(j.id)});
+  const autoCollect=j.by==pid;
+  C.pushRoll(rollOwner,rollEv,P[rollOwner],()=>{C.draw();if(autoCollect)collectJob(j.id)});
   return;
  }
 
- if(a=="col"){collectJob(id);return}
- if(a=="now"){if(!master)return;C.txG(o=>({...o,jobs:jobsOf(o).map(x=>x.id==id?{...x,t0:Date.now()-x.dur-1000}:x)}));return}
+ if(a=="col"){collectJob(id,false);return}
+ if(a=="mcol"){if(!master)return;collectJob(id,true);return}
+ if(a=="free"){
+  if(!master||!C.sure("offree"+id))return;
+  await C.txG(o=>promoteQueue({...o,jobs:jobsOf(o).filter(x=>x.id!=id)}));
+  C.say("Lote removido/liberado da Oficina.",3000);return;
+ }
+ if(a=="now"){if(!master)return;C.txG(o=>promoteQueue({...o,jobs:jobsOf(o).map(x=>x.id==id?{...x,t0:Date.now()-x.dur-1000}:x)}));return}
  if(a=="cancel"){
   if(!master||!C.sure("ofc"+id))return;
   C.txG(o=>{
@@ -1048,13 +1389,13 @@ async function onClick(e){
  }
 }
 
-/* ---------- relógio global das bancadas ---------- */
+/* ---------- relógio global das bancadas + promoção automática da fila quando tempo acaba (#5, #11) ---------- */
 function startClock(){
  clearInterval(ti);
  ti=setInterval(()=>{
   if(document.hidden||!C)return;
   let re=false,dingMe=false;
-  const now=Date.now(),J=jobsOf(C.grp()),me=C.me(),master=C.master();
+  const now=Date.now(),grp=C.grp(),J=jobsOf(grp),me=C.me(),master=C.master();
   const liveIds=new Set();
   for(const j of J){
    liveIds.add(j.id);
@@ -1071,6 +1412,17 @@ function startClock(){
   for(const k of [...readySeen])if(!liveIds.has(k))readySeen.delete(k);
   if(me||master)clockBooted=true;
 
+  /* se existe fila e já há bancada livre agora que o tempo acabou, promove automaticamente! */
+  const qList=queueOf(grp);
+  if((me||master)&&qList.length&&!autoPromBusy){
+   const bz=busyIds(grp,now);
+   const nextCan=qList.find(q=>freeBanc(grp,now)>=(q.help?2:1)&&!bz.includes(q.by)&&!(q.help&&bz.includes(q.help)));
+   if(nextCan&&(master||nextCan.by==me)){
+    autoPromBusy=true;
+    C.txG(o=>promoteQueue(o,Date.now())).finally(()=>{setTimeout(()=>{autoPromBusy=false},3000)});
+   }
+  }
+
   document.querySelectorAll("[data-of-end]").forEach(el=>{
    const end=+el.dataset.ofEnd,t0=+el.dataset.ofT0,left=end-now;
    if(el.dataset.ofK=="txt")el.textContent="faltam "+fmtDur(left);
@@ -1085,5 +1437,5 @@ function startClock(){
 function init(ctx){C=ctx;startClock()}
 document.addEventListener("click",onClick,true);
 
-return{init,view,readyMine,cargoOf,reset};
+return{init,view,readyMine,readyCount,cargoOf,reset,ammoRules,quickOrder};
 })();

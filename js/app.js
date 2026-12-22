@@ -1,4 +1,4 @@
-/* Sinal Morto — lógica núcleo (v34 modular).
+/* Sinal Morto — lógica núcleo (v38 modular).
    players/{id}  {name, salt, hash, iv, ct, v:3}   (cap, items, fome, sede, pv, est, cond, atr, notas, af cifrados)
    group/main    {name, base, log[], veic[], modelos[], saque[], saqueOn, dia, hora, clima, notas[]}
    meta/master   {salt, hash}
@@ -44,6 +44,75 @@ function handsOf(i){
  return 2;
 }
 const handsUsed=d=>(d?.items||[]).filter(x=>x.eq).reduce((a,x)=>a+handsOf(x),0);
+function ammoMatchOf(wpnName){
+ const k=SMICON.norm(wpnName);
+ if(/9mm|pistola compacta|pistola silenciada|submetralhadora/.test(k))return{rx:/9mm/,def:"Bala 9mm"};
+ if(/\.45/.test(k))return{rx:/\.45/,def:"Bala .45"};
+ if(/\.38/.test(k))return{rx:/\.38/,def:"Bala .38"};
+ if(/magnum/.test(k))return{rx:/magnum|\.357/,def:"Bala Magnum .357"};
+ if(/desert|morpheus/.test(k))return{rx:/\.50.*desert|\.50 explosiva/,def:"Bala .50 (Desert Eagle)"};
+ if(/escopeta/.test(k))return{rx:/calibre 12|12 slug|12 incendiario/,def:"Cartucho calibre 12"};
+ if(/fuzil de assalto|carabina/.test(k))return{rx:/5\.56/,def:"Bala 5.56"};
+ if(/fuzil de combate|metralhadora/.test(k))return{rx:/7\.62/,def:"Bala 7.62"};
+ if(/rifle de caca|precisao|atlas/.test(k))return{rx:/\.308|\.50 bmg|7\.62/,def:"Bala .308"};
+ return null;
+}
+
+/* ---------- v38: Slots de Corpo / Vestimenta + Durabilidade APENAS em Colete/Vestimenta (NUNCA em armas) ---------- */
+const BODY_SLOTS={colete:"Colete",cabeca:"Cabeça / Rosto",mochila:"Mochila",cinto:"Cinto"};
+function bodySlotOf(i){
+ if(!i||WPN.includes(i.c))return "";
+ if(i.bs&&BODY_SLOTS[i.bs])return i.bs;
+ const k=SMICON.norm(i.n);
+ if(i.c=="vest"){
+  if(/capacete|elmo|mascara/.test(k))return "cabeca";
+  if(/mochila|bolsa/.test(k))return "mochila";
+  if(/cinto|coldre/.test(k))return "cinto";
+  return "colete";
+ }
+ if(/mascara de gas|capacete/.test(k))return "cabeca";
+ if(/lanterna|bussola|walkie/.test(k)&&i.c=="ferr")return "cinto";
+ return "";
+}
+function hasDurability(i){
+ if(!i||WPN.includes(i.c))return false;
+ if(i.c=="vest")return true;
+ if(typeof i.durMax==="number"&&i.durMax>0)return true;
+ return /mascara de gas/.test(SMICON.norm(i.n));
+}
+function durOfItem(i){
+ if(!hasDurability(i))return null;
+ const max=Math.max(1,Math.round(i.durMax||5));
+ const cur=typeof i.dur==="number"?clamp(Math.round(i.dur),0,max):max;
+ const lab=cur<=0?"Quebrado":cur<=Math.floor(max*.4)?"Danificado":cur<max?"Gasto":"Inteiro";
+ const cls=cur<=0?"red":cur<=Math.floor(max*.4)?"red":cur<max?"gold":"ok";
+ return{cur,max,lab,cls};
+}
+const hasGasMask=d=>(d?.items||[]).some(i=>/mascara de gas/.test(SMICON.norm(i.n))&&i.q>0&&(!hasDurability(i)||(durOfItem(i)?.cur||0)>0));
+const packBonusOf=d=>(d?.items||[]).filter(i=>i.worn&&bodySlotOf(i)=="mochila"&&(!hasDurability(i)||(durOfItem(i)?.cur||0)>0)).reduce((a,i)=>a+(i.packCap||6),0);
+const capOf=d=>(d?.cap||1)+packBonusOf(d);
+
+/* ---------- v38: Relógio de Infecção (Estágio I->II = 4 dias, Estágio II->III = 5 dias) ---------- */
+function infClockOf(d){
+ const st=infStageOf(condsOf(d));
+ if(!st)return null;
+ const defMax=st==1?4:st==2?5:0;
+ const max=st<3?Math.max(1,Math.round(d?.infMax||defMax)):0;
+ const days=st<3?clamp(Math.round(d?.infDays||0),0,max):0;
+ return{stage:st,days,max,held:!!d?.infHold};
+}
+
+/* ---------- v38: Traumas, Cicatrizes e Traços ---------- */
+const TRACO_TYPES={trauma:"Trauma",cicatriz:"Cicatriz",traco:"Traço"};
+const TRACO_PRESETS=[
+ {t:"trauma",n:"Claustrofobia",d:"Tensão extrema em ambientes fechados ou escuros."},
+ {t:"trauma",n:"Mão trêmula",d:"Dificuldade sob pressão após choque severo."},
+ {t:"trauma",n:"Insônia crônica",d:"Sono mais leve; acorda facilmente durante a noite."},
+ {t:"cicatriz",n:"Cicatriz profunda",d:"Marca permanente de combate ou sobrevivência."},
+ {t:"traco",n:"Olhar atento",d:"Sempre checando saídas e pontos cegos."}
+];
+let trF={t:"trauma",n:"",d:""};
+let gtabP="eqp";
 
 /* ---------- tema claro / escuro manual ---------- */
 function getTheme(){
@@ -59,7 +128,7 @@ function applyTheme(t){
  const b=document.getElementById("th-btn");
  if(b){
   const cur=getTheme();
-  b.textContent=cur=="dark"?"☀":"☾";
+  b.innerHTML=cur=="dark"?`<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-sun"/></svg>`:`<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-moon"/></svg>`;
   b.title=cur=="dark"?"Mudar para tema claro":"Mudar para tema escuro";
   b.setAttribute("aria-label",b.title);
  }
@@ -80,7 +149,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const healDie=n=>{if(!n)return 0;if(HEAL[n])return HEAL[n];const k=SMICON.norm(n);for(const[hn,hd]of Object.entries(HEAL))if(SMICON.norm(hn)==k)return hd;return 0};
 const GN=()=>!grp.name||grp.name==="Sinal Morto"?"Thomas Group":grp.name;
 const grp0=()=>({name:"Thomas Group",base:60000,log:[],veic:[],modelos:[],saque:[],saqueOn:false,hora:14,clima:"limpo",notas:[],blackout:false});
-const blankF=(c="alim")=>({n:"",c,s:"",q:"1",v:"",fo:"",se:"",so:"",e:"",ic:"",desc:"",ov:false,eid:"",saveM:false});
+const blankF=(c="alim")=>({n:"",c,s:"",q:"1",v:"",fo:"",se:"",so:"",e:"",ic:"",desc:"",ov:false,h:"",bs:"",durMax:"",eid:"",saveM:false});
 const entrSig=(k,e)=>k+(e&&e.back?":b":"");
 const todOf=h=>{h=((+h||0)%24+24)%24;return h>=5&&h<=6?"dawn":h>=7&&h<=16?"day":h>=17&&h<=19?"dusk":"night"};
 const todLab=h=>{h=((+h||0)%24+24)%24;return h<=4?"Madrugada":h<=6?"Amanhecer":h<=11?"Manhã":h<=16?"Tarde":h<=19?"Entardecer":"Noite"};
@@ -89,7 +158,7 @@ const fmtH=h=>String(((+h||0)%24+24)%24).padStart(2,"0")+":00";
 let db,ed=null,ready=false,pend=false,msg="",msgT=null,codeVal="",pick=null;
 let docs={},plain={},sec={},mh=null,grp=grp0();
 let master=false,me=null,myCode=null,sel="akira",cat="all",tab="bag",busy=0,dirty=false,q=Promise.resolve(),rid=0;
-let f=blankF(),g={t:"",v:"",k:"-",vn:"",vc:"",cc:""},mSearch="",bagSearch="",fxPrev=false;
+let f=blankF(),g={t:"",v:"",k:"-",vn:"",vc:"",cc:""},mSearch="",bagSearch="",fxPrev=false,mtab="mesa",gtab="eqp";
 let undoSnap=null,undoT=null;
 let gaSel=new Set(Object.keys(P)),gaStat="pv",gaCond="sangrando",gaItem="";
 let secRoll=false,secRolls=[];
@@ -131,12 +200,12 @@ function ding(){try{nac=nac||new (window.AudioContext||window.webkitAudioContext
   gn.gain.setValueAtTime(.07,t+i*.11);gn.gain.exponentialRampToValueAtTime(.001,t+i*.11+.18);o.connect(gn).connect(nac.destination);o.start(t+i*.11);o.stop(t+i*.11+.19)})}catch(_){}}
 
 /* ---------- cálculos ---------- */
-const tot=d=>{let s=0,v=0,fo=0,se=0;(d.items||[]).forEach(i=>{s+=i.eq?0:i.s*i.q;v+=(i.v||0)*i.q;fo+=(i.fo||0)*i.q;se+=(i.se||0)*i.q});return{s:r2(s),v:r2(v),fo:r2(fo),se:r2(se)}};
+const tot=d=>{let s=0,v=0,fo=0,se=0;(d.items||[]).forEach(i=>{s+=(i.eq||i.worn)?0:i.s*i.q;v+=(i.v||0)*i.q;fo+=(i.fo||0)*i.q;se+=(i.se||0)*i.q});return{s:r2(s),v:r2(v),fo:r2(fo),se:r2(se)}};
 const saldo=()=>(grp.base||0)+(grp.log||[]).reduce((a,x)=>a+x.v,0);
-const same=(a,b)=>["n","c","s","v","fo","se","so","e","eq","ic","desc","ov","qual"].every(k=>(a[k]||"")==(b[k]||""));
-const free=d=>r2(d.cap-tot(d).s);
-const maxFree=d=>r2(d.cap+OVERLOAD-tot(d).s);
-const isOver=d=>!!(d&&tot(d).s>(d.cap||0)+1e-6);
+const same=(a,b)=>["n","c","s","v","fo","se","so","e","eq","worn","ic","desc","ov","qual","h","bs","dur","durMax"].every(k=>(a[k]||"")==(b[k]||""));
+const free=d=>r2(capOf(d)-tot(d).s);
+const maxFree=d=>r2(capOf(d)+OVERLOAD-tot(d).s);
+const isOver=d=>!!(d&&tot(d).s>capOf(d)+1e-6);
 const noRoom=(d,need)=>need>maxFree(d)+1e-6?`Limite máximo atingido (+${OVERLOAD} de sobrecarga): faltam ${N(r2(need-maxFree(d)))} slots. Descarte algo antes.`:null;
 const note=(d,x)=>{d.h=[...(d.h||[]),{t:Date.now(),x}].slice(-40)};
 const drop=(d,i)=>{if(--i.q<=0)d.items=d.items.filter(x=>x!==i)};
@@ -169,7 +238,7 @@ const infStageOf=cs=>{let m=0;for(const c of cs){if(c=="infectado3")m=Math.max(m
 const ROM=["","I","II","III"];
 const condLabel=c=>c=="infectado1"?"Infectado I":(c=="infectado2"||c=="infectado")?"Infectado II":c=="infectado3"?"Infectado III":(CONDS[c]?.l||c);
 const allModels=()=>[
- ...(grp.modelos||[]).map(m=>({id:"c:"+m.id,cid:m.id,custom:true,n:m.n,c:m.c||"outro",s:m.s||0,fo:m.fo||0,se:m.se||0,so:m.so||0,v:m.v||0,e:m.e||"",ic:m.ic||"",desc:m.desc||"",ov:!!m.ov})),
+ ...(grp.modelos||[]).map(m=>({id:"c:"+m.id,cid:m.id,custom:true,n:m.n,c:m.c||"outro",s:m.s||0,fo:m.fo||0,se:m.se||0,so:m.so||0,v:m.v||0,e:m.e||"",ic:m.ic||"",desc:m.desc||"",ov:!!m.ov,h:m.h||""})),
  ...T.map((x,i)=>({id:"t:"+i,custom:false,n:x[0],c:x[1],s:x[2],fo:x[3],se:x[4],so:0,v:x[5]||0,e:x[6]||"",ic:"",desc:x[7]||"",ov:false}))
 ];
 
@@ -213,15 +282,19 @@ function fxUpdate(){
  const showMasterFx=master&&fxPrev&&plain[sel];
  const fid=showPlayerFx?me:showMasterFx?sel:null;
  const d=fid?plain[fid]:{},B=document.body.classList;
+ B.toggle("logged",!!(master||(me&&plain[me])));
  const low=(k,mx)=>!!(fid&&mx>0&&(d[k]??mx)/mx<.3);
  const pvM=maxOf(d,fid,"pvMax"),estM=maxOf(d,fid,"estMax");
  const pvZero=!!(fid&&pvM>0&&d.pv!=null&&d.pv<=0);
  const estZero=!!(fid&&estM>0&&d.est!=null&&d.est<=0);
- const pvLow=low("pv",pvM),estLow=low("est",estM);
+ const estRatio=fid&&estM>0?clamp((d.est??estM)/estM,0,1):1;
+ const estLv=!fid||!estM?0:(estZero||estRatio<=.1)?3:estRatio<.35?2:estRatio<.65?1:0;
+ const pvLow=low("pv",pvM),estLow=estLv>=2;
  const fomeLow=low("fome",maxOf(d,fid,"fomeMax"))||low("sede",maxOf(d,fid,"sedeMax"));
  const sl=fid?sleepState(d,fid):{effLv:0,rawLv:0,stim:0};
  const sleepLv=sl.effLv;
  B.toggle("fx-pv",pvLow);B.toggle("fx-est",estLow);B.toggle("fx-fome",fomeLow);
+ B.toggle("fx-est-1",estLv==1);B.toggle("fx-est-2",estLv==2);B.toggle("fx-est-3",estLv>=3);
  B.toggle("fx-down",pvZero);B.toggle("fx-colapso",estZero);
  B.toggle("fx-sono-1",sleepLv==1);B.toggle("fx-sono-2",sleepLv==2);B.toggle("fx-sono-3",sleepLv>=3);
  B.toggle("fx-stim",sl.stim>0);
@@ -234,7 +307,7 @@ function fxUpdate(){
  const blkScreen=blk&&(!master||fxPrev);
  B.toggle("fx-blackout",blkScreen);
  const {cl,tod}=applyEnv();
- SMFX.sync(cl,tod,csBase,pvLow,fomeLow,pvZero,estZero,infSt,pvRatio,fid,sleepLv);
+ SMFX.sync(cl,tod,csBase,pvLow,fomeLow,pvZero,estZero,infSt,pvRatio,fid,sleepLv,estLv);
 }
 function checkAfReveal(){
  if(master||!me||tab!="afe"||!plain[me])return;
@@ -261,6 +334,11 @@ function checkAfReveal(){
 function afterDraw(){
  tabFx=false;
  document.querySelectorAll("[data-iid]").forEach(e=>SEEN.add(e.dataset.iid));
+ const tEl=document.querySelector(".tabs"),tOn=tEl&&tEl.querySelector(".on");
+ if(tEl&&tOn){
+  const tgt=tOn.offsetLeft-tEl.clientWidth/2+tOn.offsetWidth/2;
+  tEl.scrollLeft=Math.max(0,tgt);
+ }
  const trails=document.querySelectorAll(".btrail[data-to]");
  if(trails.length)requestAnimationFrame(()=>requestAnimationFrame(()=>{trails.forEach(el=>{el.style.width=el.dataset.to+"%"})}));
  fxUpdate();
@@ -284,7 +362,7 @@ setInterval(()=>{
  setTimeout(()=>{if(el.dataset.orig){el.textContent=el.dataset.orig;delete el.dataset.orig;el.classList.remove("hall-gl")}},1150);
 },11000);
 /* mochila em grade: cada quadradinho é 1 slot, colorido pela categoria */
-function slots(d){const cap=d.cap||1,its=[...(d.items||[])].filter(i=>!i.eq).sort((a,b)=>Object.keys(CAT).indexOf(a.c)-Object.keys(CAT).indexOf(b.c)),used=tot(d).s,n=Math.max(Math.ceil(cap),Math.ceil(used-1e-6)),cells=Array(n).fill(null);
+function slots(d){const cap=capOf(d),its=[...(d.items||[])].filter(i=>!i.eq&&!i.worn).sort((a,b)=>Object.keys(CAT).indexOf(a.c)-Object.keys(CAT).indexOf(b.c)),used=tot(d).s,n=Math.max(Math.ceil(cap),Math.ceil(used-1e-6)),cells=Array(n).fill(null);
  let pos=0;its.forEach(i=>{const len=i.s*i.q,a=Math.floor(pos+1e-6),b=Math.max(a+1,Math.ceil(pos+len-1e-6));for(let k=a;k<b&&k<n;k++)if(!cells[k])cells[k]=i;pos+=len});
  return `<div class="slots" role="img" aria-label="Mochila: ${N(used)} de ${N(cap)} slots">${cells.map((c,k)=>`<i class="${c?"f c-"+(CAT[c.c]?c.c:"outro"):""}${c&&k>=Math.ceil(cap)?" ov":""}"${c?` title="${E(c.n)}"`:""}></i>`).join("")}</div>`}
 const tabs=(items,bdg={})=>`<div class="tabs${items.length>=7?" many8":items.length==6?" many6":""}" style="--n:${items.length}">${items.map(([k,l])=>{const b=bdg[k];return `<button data-a="tab" data-id="${k}" class="${k==tab?"on":""}" aria-label="${l}">${b?`<em class="bdg${b==="dot"?" dot":b==="rdot"?" rdot":""}">${b==="dot"||b==="rdot"?"":b}</em>`:""}<svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-${k}"/></svg><span>${l}</span></button>`}).join("")}</div>`;
@@ -292,21 +370,27 @@ const isConsumable=i=>!!(i.e||i.fo||i.se||sleepGain(i)||healDie(i.n));
 function chips(d){
  const its=d.items||[];
  const quick=["all"];
- if(its.some(i=>i.eq))quick.push("_eq");
+ if(its.some(i=>i.eq||i.worn))quick.push("_eq");
  if(its.some(isConsumable))quick.push("_use");
  const cs=[...quick,...Object.keys(CAT).filter(k=>its.some(i=>i.c==k)),...[...new Set(its.map(i=>i.c))].filter(k=>!CAT[k])];
- const lab=c=>c=="all"?"Tudo":c=="_eq"?"Na mão":c=="_use"?"Consumíveis":(CAT[c]||c);
+ const lab=c=>c=="all"?"Tudo":c=="_eq"?"Equipado":c=="_use"?"Consumíveis":(CAT[c]||c);
  return `<div class="chips">${cs.map(c=>`<button data-a="cat" data-id="${E(c)}" class="${c==cat?"on":""}">${E(lab(c))}</button>`).join("")}</div>`;
 }
 
 function itm(i,m){const u=i.c=="unica",um=uMeta(i),hd=healDie(i.n),sg=sleepGain(i),canUse=!!(i.e||i.fo||i.se||sg||hd);
- return `<div class="it ${u?"un"+(um?" un-u":""):rar(i)}${i.eq?" eq-on":""}${eqFlashId==i.id?" eq-flash":""}${SEEN.has(i.id)?"":" new"}" data-iid="${E(i.id)}"${uStyle(i)}>${ic(i)}<div class="g"><b>${E(i.n)}</b> <span class="tag">×${N(i.q)}</span>${uTags(i)}${qualTag(i)}${WPN.includes(i.c)?`<span class="tag hand-tag">${handsOf(i)==1?"1 MÃO":"2 MÃOS"}</span>`:""}${i.eq?`<span class="tag gold">${handsOf(i)==1?"NA MÃO (1)":"NA MÃO (2)"}</span>`:""}${i.ov?'<span class="tag ovf">SACIA+</span>':""}${hd?`<span class="tag">cura 1d${hd} PV</span>`:""}<br><span class="dim">${N(i.s)} slot${i.s==1?"":"s"}${i.q>1?" · "+N(r2(i.s*i.q))+" no total":""}</span>${i.desc?`<div class="it-desc">${E(i.desc)}</div>`:""}<div>${i.fo?`<span class="tag">+${N(i.fo)} fome</span>`:""}${i.se?`<span class="tag">+${N(i.se)} sede</span>`:""}${sg?`<span class="tag sleep">+${N(sg)} sono</span>`:""}${isSleepGear(i)?`<span class="tag sleep">💤 descanso</span>`:""}${i.v?`<span class="tag">${N(i.v*i.q)} sucata</span>`:""}</div></div><div class="col">${WPN.includes(i.c)?`<button data-a="eqp" data-id="${E(i.id)}">${i.eq?"Guardar":"Equipar"}</button>`:""}${canUse?`<button data-a="eat" data-id="${E(i.id)}">${i.c=="alim"?"Consumir":"Usar"}</button>`:i.c=="muni"?`<div class="two">${m?`<button data-a="q+" data-id="${E(i.id)}">+1</button>`:""}<button data-a="q-" data-id="${E(i.id)}">−1</button><button data-a="q5" data-id="${E(i.id)}">−5</button></div>`:`<div class="two">${m?`<button data-a="q+" data-id="${E(i.id)}" aria-label="Aumentar">+</button>`:""}${m||i.q>1?`<button data-a="q-" data-id="${E(i.id)}" aria-label="Diminuir">−</button>`:""}</div>`}${m?`<button data-a="edit" data-id="${E(i.id)}">Editar</button>`:""}${m&&i.v?`<button data-a="dis" data-id="${E(i.id)}">Desmontar</button>`:""}<button data-a="snd" data-id="${E(i.id)}">Enviar</button><button data-a="del" data-id="${E(i.id)}">Descartar</button></div></div>`}
-
+ const qRule=i.qual=="cal"?SMOF.ammoRules().cal:i.qual=="imp"?SMOF.ammoRules().imp:"";
+ const descTxt=qRule||(i.desc||"");
+ const isCraftMuni=i.c=="muni"&&SMCAT.AMMO.some(x=>x.n==i.n),lowMuni=isCraftMuni&&i.q<=10;
+ const bs=bodySlotOf(i),du=durOfItem(i);
+ const isRain=grp.clima=="chuva"||grp.clima=="tempestade";
+ const kn=SMICON.norm(i.n);
+ const canRain=isRain&&i.c=="vazio"&&(kn=="garrafa vazia"||kn=="galao vazio");
+ return `<div class="it ${u?"un"+(um?" un-u":""):rar(i)}${i.eq||i.worn?" eq-on":""}${eqFlashId==i.id?" eq-flash":""}${SEEN.has(i.id)?"":" new"}" data-iid="${E(i.id)}"${uStyle(i)}>${ic(i)}<div class="g"><b>${E(i.n)}</b> <span class="tag${lowMuni?" red":""}">×${N(i.q)}</span>${uTags(i)}${qualTag(i)}${WPN.includes(i.c)?`<span class="tag hand-tag">${handsOf(i)==1?"1 MÃO":"2 MÃOS"}</span>`:""}${bs?`<span class="tag hand-tag">${E(BODY_SLOTS[bs])}</span>`:""}${i.eq?`<span class="tag gold">${handsOf(i)==1?"NA MÃO (1)":"NA MÃO (2)"}</span>`:""}${i.worn?`<span class="tag gold">VESTINDO</span>`:""}${du?`<span class="tag ${du.cls}">${du.cur}/${du.max} · ${du.lab}</span>`:""}${i.ov?'<span class="tag ovf">SACIA+</span>':""}${hd?`<span class="tag">cura 1d${hd} PV</span>`:""}<br><span class="dim">${N(i.s)} slot${i.s==1?"":"s"}${i.q>1?" · "+N(r2(i.s*i.q))+" no total":""}</span>${descTxt?`<div class="it-desc">${E(descTxt)}</div>`:""}<div>${i.fo?`<span class="tag">+${N(i.fo)} fome</span>`:""}${i.se?`<span class="tag">+${N(i.se)} sede</span>`:""}${sg?`<span class="tag sleep">+${N(sg)} sono</span>`:""}${isSleepGear(i)?`<span class="tag sleep">Descanso</span>`:""}${i.v?`<span class="tag">${N(i.v*i.q)} sucata</span>`:""}</div></div><div class="col">${WPN.includes(i.c)?`<button data-a="eqp" data-id="${E(i.id)}">${i.eq?"Guardar":"Equipar"}</button>`:""}${bs?`<button data-a="wear" data-id="${E(i.id)}">${i.worn?"Tirar":"Vestir"}</button>`:""}${du?`<div class="two"><button data-a="dur-" data-id="${E(i.id)}"${du.cur<=0?" disabled":""}>Dano −1</button><button data-a="dur+" data-id="${E(i.id)}"${du.cur>=du.max?" disabled":""}>${m?"+1":"Reparar"}</button></div>`:""}${canRain?`<button class="p" data-a="rainfill" data-id="${E(i.id)}"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-drop"/></svg> Coletar chuva</button>`:""}${canUse?`<button data-a="eat" data-id="${E(i.id)}">${i.c=="alim"?"Consumir":"Usar"}</button>`:i.c=="muni"?`<div class="two">${m?`<button data-a="q+" data-id="${E(i.id)}">+1</button>`:""}<button data-a="q-" data-id="${E(i.id)}">−1</button><button data-a="q5" data-id="${E(i.id)}">−5</button></div>`:`<div class="two">${m?`<button data-a="q+" data-id="${E(i.id)}" aria-label="Aumentar">+</button>`:""}${m||i.q>1?`<button data-a="q-" data-id="${E(i.id)}" aria-label="Diminuir">−</button>`:""}</div>`}${isCraftMuni&&i.q<=15?`<button class="${lowMuni?"p":""}" data-a="askmuni" data-id="${E(i.n)}">${lowMuni?"Pedir munição!":"Pedir munição"}</button>`:""}${m?`<button data-a="edit" data-id="${E(i.id)}">Editar</button><button data-a="dup" data-id="${E(i.id)}">Duplicar</button>`:""}${m&&i.v?`<button data-a="dis" data-id="${E(i.id)}">Desmontar</button>`:""}<button data-a="snd" data-id="${E(i.id)}">Enviar</button><button data-a="del" data-id="${E(i.id)}">Descartar</button></div></div>`}
 function sendBox(i){return `<div class="card"><div class="lab">Enviar ${E(i.n)}</div><label class="dim" for="sq">Quantidade (tem ${N(i.q)})</label><input id="sq" data-sq inputmode="numeric" value="${E(snd.q)}"><p class="dim">Para quem?</p><div class="chips">${Object.keys(P).filter(k=>k!=who()).map(k=>`<button data-a="give" data-id="${k}">${P[k]}</button>`).join("")}<button data-a="nosnd">Cancelar</button></div></div>`}
 
 function inbox(){const me_=who(),L=Object.entries(entr).filter(([k,e])=>!e.done&&!taken.has(k)&&(e.to==me_||e.from==me_));
  if(!L.length)return"";
- return `<div class="card"><div class="lab">Entregas</div>${L.map(([k,e])=>{const inc=e.to==me_;return `<div class="it"><div class="g"><b>${N(e.qty)}× ${E(e.item.n)}</b>${qualTag(e.item)}<br><span class="dim">${inc?(e.back?"devolvido por "+E(P[e.from]):"de "+E(P[e.from])):"esperando "+E(P[e.to])} · ${N(r2(e.item.s*e.qty))} slots</span>${e.item.desc?`<div class="it-desc">${E(e.item.desc)}</div>`:""}</div><div class="col">${inc?`<button class="p" data-a="acc" data-id="${E(k)}">Aceitar</button>${e.back?"":`<button data-a="rej" data-id="${E(k)}">Recusar</button>`}`:e.back?"":`<button data-a="undo" data-id="${E(k)}">Cancelar</button>`}</div></div>`}).join("")}</div>`}
+ return `<div class="card"><div class="lab">Entregas</div>${L.map(([k,e])=>{const inc=e.to==me_;return `<div class="it"><div class="g"><b>${N(e.qty)}× ${E(e.item.n)}</b>${qualTag(e.item)}<br><span class="dim">${inc?(e.back?"devolvido por "+E(P[e.from]):"de "+E(P[e.from])):"esperando "+E(P[e.to])} · ${N(r2(e.item.s*e.qty))} slots</span>${e.item.desc?`<div class="it-desc">${E(e.item.desc)}</div>`:""}</div><div class="col">${inc?`<button class="p" data-a="acc" data-id="${E(k)}">Aceitar</button>${e.back?"":`<button data-a="rej" data-id="${E(k)}">Recusar</button>`}`:e.back?"":`<button data-a="undo" data-id="${E(k)}">Cancelar</button>`}</div></div>`}).join("")}${m?`<button data-a="resetcargos" style="width:100%;margin-top:8px">Voltar todos para Membro</button>`:""}</div>`}
 
 function saquePlayer(){
  const S=grp.saque||[];if(!grp.saqueOn||!S.length)return"";
@@ -338,13 +422,14 @@ function warns(d,id){if(!d)return[];const w=[];
  else if(sl.rawLv==2)w.push(sl.awake>=24?"Virado ("+sl.awake+"h)":"Virado");
  else if(sl.rawLv==1)w.push("Com sono");
  if(isOver(d))w.push("Sobrecarregado");
+ if(grp.clima=="cinzas"&&!hasGasMask(d))w.push("Sem máscara (Cinzas)");
  return w}
 function buffs(d,id){if(!d)return[];const b=[];
  const fm=maxOf(d,id,"fomeMax"),sm=maxOf(d,id,"sedeMax"),som=maxOf(d,id,"sonoMax");
  if((d.fome??fm)>fm)b.push("Muito saciado");
  if((d.sede??sm)>sm)b.push("Bem hidratado");
  if((d.sono??som)>som)b.push("Bem descansado");
- if((d.stim||0)>0)b.push("⚡ Estimulado "+Math.round(d.stim)+"h");
+ if((d.stim||0)>0)b.push("Estimulado "+Math.round(d.stim)+"h");
  return b}
 
 function statusCard(d,m){
@@ -353,12 +438,27 @@ function statusCard(d,m){
  const pvMax=maxOf(d,wid,"pvMax"), estMax=maxOf(d,wid,"estMax");
  const fome=d.fome??foMax, sede=d.sede??seMax, sono=d.sono??soMax, pv=d.pv??0, est=d.est??0;
  const sl=sleepState(d,wid),slv=sl.effLv;
- const slMeta=sl.stim>0?`⚡ ${sl.stim}h`+(sl.awake?` · ${sl.awake}h acord.`:``):sl.awake>0?`${sl.awake}h acord. · ${sl.lab}`:sl.lab;
+ const slMeta=sl.stim>0?`Estim. ${sl.stim}h`+(sl.awake?` · ${sl.awake}h acord.`:``):sl.awake>0?`${sl.awake}h acord. · ${sl.lab}`:sl.lab;
  const cs=condsOf(d),infSt=infStageOf(cs),ccls=[...new Set(cs.map(condBase).filter(x=>CONDS[x]))].map(x=>"sc-"+x).join(" ")+(infSt?" sc-inf-"+infSt:"")+(slv?" sc-sono-"+Math.min(2,slv):"")+(d.pv!=null&&pv<=0?" sc-down":"");
  const ws=warns(d,wid),bs=buffs(d,wid);
  return `<div class="card status-card ${ccls}">${av(wid,"ph")}<div class="lab">${E(P[wid])}</div>${d.pv!=null&&pv<=0?'<div class="stamp">Abatido</div>':""}${d.est!=null&&estMax&&est<=0?'<div class="stamp b">Em colapso</div>':""}
   ${ws.length||bs.length?`<div class="warns" role="status">${ws.map(x=>`<span>${x}</span>`).join("")}${bs.map(x=>`<span class="buff">${x}</span>`).join("")}</div>`:""}
   ${cs.length?`<div class="cond-tags">${cs.map(c=>{const b=condBase(c);return `<span class="ctag${CONDS[b]?" ct-"+b:""}">${E(condLabel(c))}${m?` <button type="button" data-a="cdel" data-id="${E(c)}" aria-label="Remover condição">×</button>`:""}</span>`}).join("")}</div>`:""}
+  ${(()=>{
+   const icl=infClockOf(d);
+   if(!icl)return "";
+   const pc=icl.max>0?Math.min(100,icl.days/icl.max*100):100;
+   return `<div class="inf-clk">
+    <div class="row"><span class="lab g" style="font-size:11px"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-bio"/></svg> Relógio de Infecção · Estágio ${ROM[icl.stage]}</span><b>${icl.stage>=3?"CRÍTICO":`Dia ${icl.days}/${icl.max}`}</b></div>
+    ${icl.stage<3?`<div class="bar" style="height:10px;--cap:${icl.max}"><i style="width:${pc}%;background:${pc>=75?"var(--red)":"#5b9928"}"></i><b></b></div>`:""}
+    <div class="dim" style="font-size:11px;margin-top:3px">${icl.stage>=3?"Estágio crítico atingido.":icl.held?"Estabilizado hoje (não avança na virada do dia).":`Faltam ${Math.max(1,icl.max-icl.days)} dia(s) para Estágio ${ROM[icl.stage+1]}. Use Antibiótico/Antisséptico para atrasar.`}</div>
+   </div>`;
+  })()}
+  ${(()=>{
+   const trs=Array.isArray(d.tracos)?d.tracos:[];
+   if(!trs.length)return "";
+   return `<div class="tr-tags">${trs.map(x=>`<span class="tr-pill tr-${x.t||"traco"}" title="${E(x.d||"")}"><b>${E(TRACO_TYPES[x.t]||"Traço")}:</b> ${E(x.n)}${m?` <button type="button" data-a="trdel" data-id="${E(x.id)}" aria-label="Remover">×</button>`:""}</span>`).join("")}</div>`;
+  })()}
   ${SMEV.ecgStrip(d,wid)}
   <div class="attr-grid" style="clear:both">
    ${barRow("PV",pv,pvMax,"pv",wid)}
@@ -369,6 +469,28 @@ function statusCard(d,m){
   </div>${m?'<button data-a="fill" style="width:100%;margin-top:8px">Encher fome, sede e sono</button>':swatches()}</div>`}
 
 /* --- visão geral resumida do mestre --- */
+function masterAlerts(){
+ const alerts=[];
+ for(const k of Object.keys(P)){
+  const d=plain[k];if(!d)continue;
+  const ws=warns(d,k);
+  if(ws.length)alerts.push({t:`${P[k]}: ${ws.join(", ")}`,a:"sel",id:k,cls:"red"});
+ }
+ const rdy=SMOF.readyCount();
+ if(rdy)alerts.push({t:`Oficina: ${rdy} lote${rdy==1?"":"s"} pronto${rdy==1?"":"s"}`,a:"tab",id:"ofic",cls:"gold"});
+ const stock={...(grp.ammoStock||{})};
+ for(const[k,d]of Object.entries(plain)){
+  if(!d)continue;
+  const m={};for(const it of(d.items||[])){if(it.c=="muni"&&it.q>0)m[it.n]=(m[it.n]||0)+it.q}
+  stock[k]=m;
+ }
+ const totM={};
+ for(const m of Object.values(stock)){if(!m)continue;for(const[nm,q]of Object.entries(m))totM[nm]=(totM[nm]||0)+q}
+ const lowM=Object.entries(totM).filter(([,q])=>q>0&&q<10).map(([nm,q])=>`${nm} (${q})`);
+ if(lowM.length)alerts.push({t:`Munição acabando: ${lowM.slice(0,3).join(", ")}${lowM.length>3?"…":""}`,a:"tab",id:"ofic",cls:"warn"});
+ if(!alerts.length)return "";
+ return `<div class="card al-card"><div class="lab">Alertas da mesa (${alerts.length})</div><div class="al-list">${alerts.map(x=>`<button class="al-item al-${x.cls}" data-a="${x.a}" data-id="${E(x.id)}"><i>●</i><span class="g">${E(x.t)}</span></button>`).join("")}</div></div>`;
+}
 function masterOverview(){
  const rows=Object.keys(P).map(k=>{
   const d=plain[k];
@@ -378,7 +500,7 @@ function masterOverview(){
   const bad=(v,m)=>m>0&&(v<=0||v/m<.3);
   const soBad=soM>0&&(so<=0||so/soM<=.3);
   const cs=condsOf(d),ov=isOver(d),hasWarn=warns(d,k).length>0||cs.length>0;
-  return `<button class="ov-row${k==sel?" on":""}${hasWarn?" warn":""}" data-a="sel" data-id="${k}">
+  return `<button class="ov-row${k==sel?" on":""}${hasWarn?" warn":""}" data-a="ovopen" data-id="${k}">
    ${av(k,"mini")}<div class="g"><div class="ov-top"><b>${E(P[k])}</b>${ov?'<em class="ov-c">Peso</em>':""}${so<=0?'<em class="ov-c ct-exausto">Virado</em>':""}${fo>foM||se>seM||so>soM?'<em class="ov-c buff">'+(so>soM&&!(fo>foM||se>seM)?"Descansado":"Saciado")+'</em>':""}${cs.slice(0,2).map(c=>{const b=condBase(c);return `<em class="ov-c${CONDS[b]?" ct-"+b:""}">${E(condLabel(c))}</em>`}).join("")}${cs.length>2?`<em class="ov-c">+${cs.length-2}</em>`:""}</div>
    <div class="ov-st"><span class="${bad(pv,pvM)?"red":""}">PV ${N(pv)}/${N(pvM)}</span><span class="${bad(es,esM)?"red":""}">EST ${N(es)}/${N(esM)}</span><span class="${fo>foM?"ok":bad(fo,foM)?"red":""}">FOM ${N(fo)}/${N(foM)}</span><span class="${se>seM?"ok":bad(se,seM)?"red":""}">SED ${N(se)}/${N(seM)}</span><span class="${so>soM?"ok":soBad?"red":""}">SON ${N(so)}/${N(soM)}</span><span class="${ov?"red":""}">SL ${N(sl)}/${N(cap)}</span></div></div></button>`;
  }).join("");
@@ -397,27 +519,46 @@ function masterOverview(){
 function bagListHtml(d,m){
  const ord=Object.keys(CAT),nq=SMICON.norm(bagSearch);
  const its=(d.items||[]).filter(i=>{
-  if(cat=="_eq"&&!i.eq)return false;
+  if(cat=="_eq"&&!i.eq&&!i.worn)return false;
   else if(cat=="_use"&&!isConsumable(i))return false;
   else if(cat!="all"&&cat!="_eq"&&cat!="_use"&&i.c!=cat)return false;
   if(nq&&!SMICON.norm(i.n).includes(nq)&&!SMICON.norm(i.desc||"").includes(nq)&&!SMICON.norm(CAT[i.c]||"").includes(nq))return false;
   return true;
- }).sort((a,b)=>(b.eq?1:0)-(a.eq?1:0)||ord.indexOf(a.c)-ord.indexOf(b.c)||a.n.localeCompare(b.n,"pt-BR"));
+ }).sort((a,b)=>((b.eq||b.worn)?1:0)-((a.eq||a.worn)?1:0)||ord.indexOf(a.c)-ord.indexOf(b.c)||a.n.localeCompare(b.n,"pt-BR"));
  const sl=sleepState(d,who());
  const showGhost=(!m||fxPrev)&&sl.effLv>=2&&Date.now()>ghostOffUntil&&cat=="all"&&!nq;
  const gi=showGhost?GHOST_ITEMS[ghostIdx%GHOST_ITEMS.length]:null;
  const ghost=gi?`<div class="it it-ghost" data-a="ghost" role="button" tabindex="0"><svg class="ico" aria-hidden="true"><use href="#i-${gi.ic}"/></svg><div class="g"><b>${E(gi.n)}</b> <span class="tag">×?</span><br><span class="dim">0 slots · ???</span><div class="it-desc">${E(gi.desc)}</div></div></div>`:"";
  return ghost+(its.map(i=>itm(i,m)+(snd&&snd.id==i.id?sendBox(i):"")).join("")||`<p class="dim">${nq?`Nenhum item para "${E(bagSearch)}".`:"Nenhum item."}</p>`);
 }
-function bag(d,m){const t=tot(d),cap=d.cap||1,over=t.s>cap+1e-6,full=!over&&r2(cap-t.s)<=0;
+function prepCard(d){
+ const its=d.items||[];
+ const hasFilter=its.some(i=>/filtro de agua/.test(SMICON.norm(i.n))&&i.q>0);
+ const cookables=its.filter(i=>i.c=="alim"&&!i.ov&&i.fo>0&&i.q>0&&!/quente/.test(SMICON.norm(i.n)));
+ const hasCoffee=its.some(i=>SMICON.norm(i.n)=="cafe"&&i.q>0);
+ const hasWater=its.some(i=>SMICON.norm(i.n)=="agua"&&i.q>0);
+ const hasEmptyBottle=its.some(i=>SMICON.norm(i.n)=="garrafa vazia"&&i.q>0);
+ const acts=[];
+ if(hasFilter&&(hasEmptyBottle||hasWater))acts.push(`<button data-a="prepw">Purificar água (+2 sede · SACIA+)</button>`);
+ if(hasCoffee&&hasWater)acts.push(`<button data-a="prepc">Preparar café quente (+3 sono · SACIA+)</button>`);
+ for(const c of cookables.slice(0,4))acts.push(`<button data-a="prepm" data-id="${E(c.id)}">Aquecer ${E(c.n)} (+${N(c.fo+1)} fome · SACIA+)</button>`);
+ if(!acts.length)return "";
+ return `<div class="card"><details class="m-list" data-dk="bag-prep" style="border:0;margin:0;padding:0"><summary>Cozinha e Preparo (${acts.length} opções)</summary>
+  <p class="dim" style="margin:6px 0;font-size:12px">Prepare refeições quentes ou purifique água (na cozinha da base ou no acampamento).</p>
+  <div class="chips">${acts.join("")}</div>
+ </details></div>`;
+}
+function bag(d,m){const t=tot(d),cap=capOf(d),pBonus=packBonusOf(d),over=t.s>cap+1e-6,full=!over&&r2(cap-t.s)<=0;
  const eqs=(d.items||[]).filter(x=>x.eq),hu=handsUsed(d),dual=eqs.length>=2;
+ const worns=(d.items||[]).filter(x=>x.worn);
  const handsBar=eqs.length?`<div class="hands-bar${dual?" dual":""}"><span class="g"><b>Mãos (${hu}/2):</b> ${eqs.map(x=>E(x.n)).join(" + ")}</span>${dual?'<span class="tag gold">EMPUNHADURA DUPLA</span>':hu==1?'<span class="tag ok">+1 mão livre</span>':""}</div>`:"";
+ const bodyBar=worns.length?`<div class="hands-bar"><span class="g"><b>Corpo (${worns.length}):</b> ${worns.map(x=>{const du=durOfItem(x);return E(x.n)+(du?` (${du.cur}/${du.max})`:"")}).join(" · ")}</span>${pBonus?`<span class="tag ok">+${pBonus} slots</span>`:""}</div>`:"";
  return `${m?"":saquePlayer()}${inbox()}<div class="card ${over||full?"full":""}"><div class="row"><span class="lab g">Mochila</span><b>${N(t.s)} / ${N(cap)} slots</b></div>
  ${slots(d)}
- ${handsBar}
+ ${handsBar}${bodyBar}
  ${over?`<p class="red">Sobrecarregado (+${N(r2(t.s-cap))} / ${OVERLOAD} slots extras): risco de desvantagem em Agilidade e penalidade em Barulho.</p>`:full?`<p class="dim">Mochila no limite · ainda cabe até +${OVERLOAD} slots em sobrecarga de risco.</p>`:`<p class="dim">${N(r2(cap-t.s))} slots livres (+${OVERLOAD} de sobrecarga de risco)</p>`}
  <div class="stat"><div><b>+${N(t.fo)}</b><span>Enche fome</span></div><div><b>+${N(t.se)}</b><span>Enche sede</span></div><div><b>${N(t.v)}</b><span>Sucata</span></div></div></div>
- <input data-bs placeholder="Buscar na mochila (nome, efeito…)" value="${E(bagSearch)}" autocomplete="off">
+ ${prepCard(d)}<input data-bs placeholder="Buscar na mochila (nome, efeito…)" value="${E(bagSearch)}" autocomplete="off">
  ${chips(d)}<div id="bag-list">${bagListHtml(d,m)}</div>${hist(d)}`}
 
 function hist(d){const h=[...(d.h||[])].reverse().slice(0,30);if(!h.length)return"";
@@ -437,23 +578,24 @@ function equipeCard(m){
 
 function gv(m){const L=[...(grp.log||[])].reverse(),V=grp.veic||[];
  const h=typeof grp.hora==="number"?grp.hora:14,cl=CLIMAS[grp.clima]?grp.clima:"limpo";
- const envCard=m?`<div class="card"><div class="lab">Tempo e clima</div><p class="dim">Muda a estética e o áudio do site de todos em tempo real.</p>
+ const tempoCard=m?`<div class="card"><div class="lab">Tempo e clima</div><p class="dim">Muda a estética e o áudio do site de todos em tempo real.</p>
   <div class="env-now"><b>Dia ${SMRADIO.dia}</b> · <span>${fmtH(h)} (${todLab(h)})</span> · <span>${CLIMAS[cl]}</span></div>
   <div class="row" style="margin-top:6px"><button data-a="dia-" aria-label="Voltar um dia">−Dia</button><input id="g-dia" data-g="dia" inputmode="numeric" aria-label="Dia da campanha" style="text-align:center" value="${E(g.dia===undefined?SMRADIO.dia:g.dia)}"><button data-a="dia+" aria-label="Avançar um dia">+Dia</button><button data-a="dia">Salvar</button></div>
   <div class="row" style="margin-top:6px"><button class="g" data-a="hr" data-id="-1">−1h</button><button class="g" data-a="hr" data-id="1">+1h</button><button class="g" data-a="hr" data-id="3">+3h</button><button class="g" data-a="hr" data-id="6">+6h</button></div>
   <div class="chips" style="margin-top:6px">${[["Amanhecer",6],["Manhã",9],["Tarde",14],["Entardecer",18],["Noite",22],["Madrugada",2]].map(([l,v])=>`<button data-a="hrset" data-id="${v}" class="${h==v?"on":""}">${l} ${fmtH(v)}</button>`).join("")}</div>
   <div class="lab" style="margin-top:6px">Clima</div>
   <div class="chips">${Object.entries(CLIMAS).map(([k,l])=>`<button data-a="wx" data-id="${k}" class="${cl==k?"on":""}">${l}</button>`).join("")}</div>
-  <div class="row" style="margin-top:6px"><button class="g${grp.blackout?" p":""}" data-a="blk">${grp.blackout?"🔦 Apagão: ATIVO (Religar luz)":"🔦 Modo Apagão (Lanterna)"}</button></div>
+  <div class="row" style="margin-top:6px"><button class="g${grp.blackout?" p":""}" data-a="blk">${grp.blackout?"Apagão: ATIVO (Religar luz)":"Modo Apagão (Lanterna)"}</button></div>
   <button class="p" data-a="newday" style="width:100%;margin-top:6px">Virar o dia (−1 fome, sede e sono)</button></div>
   <div class="card camp-card"><div class="lab">Acampamento e sono</div><p class="dim">Controla horas de sono, fogueira, revezamento de vigília, sonhos/pesadelos e interrupções na madrugada.</p>
    <div class="chips">${[[2,"2h Cochilo"],[4,"4h Curto"],[6,"6h Normal"],[8,"8h Completo"]].map(([v,l])=>`<button data-a="camph" data-id="${v}" class="${camp.h==v?"on":""}">${l}</button>`).join("")}</div>
-   <div class="chips">${Object.entries(CAMP_Q).map(([k,v])=>`<button data-a="campq" data-id="${k}" class="${camp.q==k?"on":""}">${v.l}</button>`).join("")}<button data-a="campf" class="${camp.fire?"on fire-on":""}">🔥 Fogueira</button></div>
+   <div class="chips">${Object.entries(CAMP_Q).map(([k,v])=>`<button data-a="campq" data-id="${k}" class="${camp.q==k?"on":""}">${v.l}</button>`).join("")}<button data-a="campf" class="${camp.fire?"on fire-on":""}"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-fire"/></svg> Fogueira</button></div>
    <div class="lab" style="margin-top:4px;font-size:11px">Turnos (toque p/ alternar: Dormiu → Meio turno → Vigília)</div>
    <div class="camp-roles">${Object.keys(P).map(k=>{const rl=camp.roles[k]||"sleep",lb=rl=="watch"?"Vigília":rl=="half"?"Meio turno":"Dormiu";return `<button data-a="campv" data-id="${k}" class="cr-${rl}">${av(k,"mini")}<span class="g"><b>${P[k]}</b><small>${lb}</small></span></button>`}).join("")}</div>
-   <p class="dim" style="margin:6px 0 8px;font-size:12px">${(()=>{const base=camp.h==2?1:camp.h==4?2:camp.h==6?4:5,qm=CAMP_Q[camp.q]?.m||0,fb=camp.fire?1:0,g=Math.max(camp.h>=4?1:0,base+qm)+fb;return`Dormiu: +${g} sono${camp.fire?" (🔥 fogueira: risco de luz/fumaça)":""}${camp.q=="abrigo"&&camp.h>=6?" · +1 EST · pode virar Bem descansado":""}${camp.h>=6?" · −1 fome/sede":""}. Meio turno: +${Math.max(1,Math.floor(g/2))} sono.`})()}</p>
-   <div class="row"><button class="p g" data-a="campgo">Descansar (+${camp.h}h)</button><button class="camp-amb" data-a="campamb">⚠ Interromper</button></div></div>
-  <div class="card live-card"><div class="lab">Cenas e eventos ao vivo</div><p class="dim">Dispara efeitos cinematográficos sincronizados na tela dos jogadores na hora.</p>
+   <p class="dim" style="margin:6px 0 8px;font-size:12px">${(()=>{const base=camp.h==2?1:camp.h==4?2:camp.h==6?4:5,qm=CAMP_Q[camp.q]?.m||0,fb=camp.fire?1:0,g=Math.max(camp.h>=4?1:0,base+qm)+fb;return`Dormiu: +${g} sono${camp.fire?" (fogueira: risco de luz/fumaça)":""}${camp.q=="abrigo"&&camp.h>=6?" · +1 EST · pode virar Bem descansado":""}${camp.h>=6?" · −1 fome/sede":""}. Meio turno: +${Math.max(1,Math.floor(g/2))} sono.`})()}</p>
+   <div class="row"><button class="p g" data-a="campgo">Descansar (+${camp.h}h)</button><button class="camp-amb" data-a="campamb"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-warn"/></svg> Interromper</button></div></div>
+  `:"";
+ const cenasCard=m?`<div class="card live-card"><div class="lab">Cenas e eventos ao vivo</div><p class="dim">Dispara efeitos cinematográficos sincronizados na tela dos jogadores na hora.</p>
    <div class="chips">${[["eas","Transmissão"],["chapter","Capítulo"],["siren","Alarme / Horda"],["whisper","Sussurro privado"]].map(([k,l])=>`<button data-a="evtype" data-id="${k}" class="${evF.type==k?"on":""}">${l}</button>`).join("")}</div>
    ${evF.type=="whisper"?`<div class="lab" style="font-size:11px;margin-top:4px">Só este sobrevivente vai ver e ouvir</div><div class="chips">${Object.keys(P).map(k=>`<button data-a="evto" data-id="${k}" class="${evF.to==k?"on":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div><div class="chips">${["Alguém chamou seu nome lá fora…","Você jura que a sombra se mexeu.","Um calafrio sobe pela sua nuca."].map((p,idx)=>`<button data-a="evpre" data-id="${idx}">${E(p.slice(0,22))}…</button>`).join("")}</div>`:`<input data-ev="title" maxlength="60" placeholder="${evF.type=="chapter"?"Título (ex.: CAPÍTULO IV)":evF.type=="siren"?"Alerta (ex.: HORDA NA PORTA)":"Cabeçalho (ex.: SINAL DE EMERGÊNCIA)"}" value="${E(evF.title)}">`}
    <textarea data-ev="text" maxlength="260" rows="2" placeholder="${evF.type=="whisper"?"Mensagem secreta que só ele vai ver…":evF.type=="chapter"?"Subtítulo do episódio (ex.: O Hospital Abandonado)":evF.type=="siren"?"Descrição do perigo…":"Texto da transmissão que vai ser datilografado ao vivo…"}">${E(evF.text)}</textarea>
@@ -462,13 +604,26 @@ function gv(m){const L=[...(grp.log||[])].reverse(),V=grp.veic||[];
    <input data-ev="tlab" maxlength="44" placeholder="Motivo (ex.: Horda arrombando a porta)" value="${E(evF.tlab)}">
    <div class="chips">${[[30,"30s"],[60,"1 min"],[120,"2 min"],[300,"5 min"]].map(([s,l])=>`<button data-a="tmgo" data-id="${s}">${l}</button>`).join("")}${grp.timer&&grp.timer.end>Date.now()?`<button data-a="tmstop" class="low">Parar</button>`:""}</div>
   </div>`:"";
- return `<div class="card" style="text-align:center"><svg class="sig" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6C19 6 11 15 11 27c0 7 3 12 8 15v8h6v-4h4v4h6v-4h4v4h6v-8c5-3 8-8 8-15C53 15 45 6 32 6z"/><circle cx="23" cy="28" r="5"/><circle cx="41" cy="28" r="5"/><path d="M32 34l-3.5 7h7zM3 20a40 40 0 0 0 0 24M8 25a28 28 0 0 0 0 14M61 20a40 40 0 0 1 0 24M56 25a28 28 0 0 1 0 14"/></svg><h2>${E(GN())}</h2><div class="dim">SUCATA DO GRUPO</div><div class="big ${saldo()<0?"red":""}">${N(saldo())}</div></div>
+ const eqpBlock=`<div class="card" style="text-align:center"><svg class="sig" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6C19 6 11 15 11 27c0 7 3 12 8 15v8h6v-4h4v4h6v-4h4v4h6v-8c5-3 8-8 8-15C53 15 45 6 32 6z"/><circle cx="23" cy="28" r="5"/><circle cx="41" cy="28" r="5"/><path d="M32 34l-3.5 7h7zM3 20a40 40 0 0 0 0 24M8 25a28 28 0 0 0 0 14M61 20a40 40 0 0 1 0 24M56 25a28 28 0 0 1 0 14"/></svg><h2>${E(GN())}</h2><div class="dim">SUCATA DO GRUPO</div><div class="big ${saldo()<0?"red":""}">${N(saldo())}</div></div>
  ${equipeCard(m)}
- ${envCard}
  <div class="card"><div class="lab">Anotações</div>${m||canPay(me)?`<input id="g-t" data-g="t" placeholder="Ex.: Compramos perna de metal" value="${E(g.t)}"><div class="row"><input id="g-v" data-g="v" placeholder="Valor (10 mil)" value="${E(g.v)}"><select id="g-k" data-g="k"><option value="-" ${g.k=="-"?"selected":""}>Gasto</option><option value="+" ${g.k=="+"?"selected":""}>Ganho</option></select></div><button class="p" data-a="la" style="width:100%">Registrar</button>`:""}
- ${L.map(x=>`<div class="it"><div class="g">${E(x.t)}</div><b class="${x.v<0?"red":"ok"}">${x.v<0?"−":"+"}${N(Math.abs(x.v))}</b>${m?`<button data-a="lx" data-id="${E(x.id)}" aria-label="Remover">×</button>`:""}</div>`).join("")||`<p class="dim">Nenhuma anotação ainda.</p>`}</div>
- <div class="card"><div class="lab">Veículos</div>${V.map(v=>`<div class="it"><div class="g"><b>${E(v.n)}</b><br><span class="dim">${N(v.cap)} slots de carga</span>${v.obs?`<br><span class="dim">${E(v.obs)}</span>`:""}</div>${m?`<button data-a="vx" data-id="${E(v.id)}" aria-label="Remover">×</button>`:""}</div>`).join("")||`<p class="dim">Nenhum veículo no momento.</p>`}
- ${m?`<input id="g-vn" data-g="vn" placeholder="Nome do veículo" value="${E(g.vn)}"><div class="row"><input id="g-vc" data-g="vc" inputmode="numeric" placeholder="Slots de carga" value="${E(g.vc)}"><button class="p" data-a="va" style="width:auto">Adicionar</button></div>`:""}</div>`}
+ ${L.map(x=>`<div class="it"><div class="g">${E(x.t)}</div><b class="${x.v<0?"red":"ok"}">${x.v<0?"−":"+"}${N(Math.abs(x.v))}</b>${m?`<button data-a="lx" data-id="${E(x.id)}" aria-label="Remover">×</button>`:""}</div>`).join("")||`<p class="dim">Nenhuma anotação ainda.</p>`}</div>`;
+ const baseBlock=SMBASE.baseChestCard(m)+SMBASE.vehiclesCard(m)+SMBASE.shelterCard(m);
+ const facBlock=SMBASE.factionsCard(m);
+ if(!m){
+  return `<div class="chips">
+   <button data-a="gtabp" data-id="eqp" class="${gtabP=="eqp"?"on":""}">Sucata & Equipe</button>
+   <button data-a="gtabp" data-id="base" class="${gtabP=="base"?"on":""}">Base & Veículos</button>
+   <button data-a="gtabp" data-id="fac" class="${gtabP=="fac"?"on":""}">Facções (${(grp.faccoes||[]).length})</button>
+  </div>${gtabP=="base"?baseBlock:gtabP=="fac"?facBlock:eqpBlock}`;
+ }
+ return `<div class="chips">
+  <button data-a="gtab" data-id="eqp" class="${gtab=="eqp"?"on":""}">Sucata & Equipe</button>
+  <button data-a="gtab" data-id="base" class="${gtab=="base"?"on":""}">Base & Veículos</button>
+  <button data-a="gtab" data-id="fac" class="${gtab=="fac"?"on":""}">Facções (${(grp.faccoes||[]).length})</button>
+  <button data-a="gtab" data-id="tempo" class="${gtab=="tempo"?"on":""}">Tempo & Acamp.</button>
+  <button data-a="gtab" data-id="cenas" class="${gtab=="cenas"?"on":""}">Cenas ao Vivo</button>
+ </div>${gtab=="base"?baseBlock:gtab=="fac"?facBlock:gtab=="tempo"?tempoCard:gtab=="cenas"?cenasCard:eqpBlock}`}
 
 
 /* --- afetos com status Vivo / Desaparecido / Morto --- */
@@ -506,20 +661,28 @@ function afv(d){
 const ATN=["Força","Agilidade","Resistência","Inteligência","Compostura"],ATI=["for","agi","res","int","com"],ATM={"Força":"for","Agilidade":"agi","Resistência":"res","Inteligência":"int","Compostura":"com","Barulho":"bar"};
 const ATR={akira:[14,14,6,6,14],parke:[8,12,8,5,3],ash:[0,13,7,14,14],leo:[8,14,8,14,4],paulo:[0,8,6,6,5]};
 const atrOf=id=>{const a=plain[id]?.atr;return Array.isArray(a)&&a.length==5?a:(ATR[id]||[0,0,0,0,0])};
-const seen=new Set();let rolls={},dm=0,npcOn=true;
+const seen=new Set();let rolls={},dm=0,npcOn=true,dtab="dice";
 
 function dicev(id){
  const a=atrOf(id),pub=Object.values(rolls).flatMap(r=>r.l||[]);
  const L=(master?[...pub,...secRolls]:pub).sort((x,y)=>y.t-x.t).slice(0,25);
  const npc=id=="mestre",d=!npc&&plain[id],ov=!!(d&&isOver(d)),cs=d?condsOf(d):[];
  const sl=d?sleepState(d,id):{effLv:0,rawLv:0,so:5,soM:5,awake:0,stim:0},slv=sl.effLv;
- const secBtn=master?`<button data-a="sroll" class="${secRoll?"p":""}" style="width:100%;margin-bottom:8px">${secRoll?"🔒 Rolagem SECRETA (só você vê)":"👁 Rolagem PÚBLICA (mesa vê)"}</button>`:"";
+ const secBtn=master?`<button data-a="sroll" class="${secRoll?"p":""}" style="width:100%;margin-bottom:8px">${secRoll?`<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-lock"/></svg> Rolagem SECRETA (só você vê)`:`<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-est"/></svg> Rolagem PÚBLICA (mesa vê)`}</button>`:"";
  const fmtMod=v=>v>0?"+"+v:v<0?String(v):"d20",nb=-a[1],fmtNb=nb>0?"+"+nb:nb<0?String(nb):"0";
  const eqs=!npc&&d?(d.items||[]).filter(x=>x.eq):[];
  const hu=eqs.reduce((s,x)=>s+handsOf(x),0),dual=eqs.length>=2;
  const atrIdxMap={FOR:0,AGI:1,RES:2,INT:3,COM:4};
- const wpnCard=eqs.length?`<div class="card eq-dice-card"><div class="row"><div class="lab g">${dual?"Empunhadura dupla":"Arma na mão"} (${hu}/2 mãos)</div>${dual?'<span class="tag gold">2 MÃOS ATIVAS</span>':hu==1?'<span class="tag ok">1 MÃO LIVRE</span>':""}</div>${eqs.map(i=>{const um=uMeta(i),ai=um&&atrIdxMap[um.atr]!=null?atrIdxMap[um.atr]:null;return `<div class="it ${i.c=="unica"?"un"+(um?" un-u":""):rar(i)} eq-on"${uStyle(i)}>${ic(i)}<div class="g"><b>${E(i.n)}</b> ${uTags(i)}<span class="tag hand-tag">${handsOf(i)==1?"1 MÃO":"2 MÃOS"}</span>${i.desc?`<div class="it-desc">${E(i.desc)}</div>`:""}</div>${ai!=null?`<div class="col"><button class="p" data-a="roll" data-id="${ai}">Rolar ${um.atr}</button></div>`:""}</div>`}).join("")}</div>`:"";
- const top=npc?"":`${wpnCard}<div class="card"><div class="lab">Dados de ${E(P[id])}</div>${secBtn}${ov?`<div class="over-rp">Sobrecarregado (+${N(r2(tot(d).s-d.cap))} slots) — risco em Agilidade e Barulho.</div>`:""}${sl.stim>0?`<div class="over-rp stim-rp">⚡ Estimulado (${sl.stim}h restantes) — segurando o sono; rebote ao acabar.</div>`:slv>=3?`<div class="over-rp sleep-rp">DELÍRIO DE INSÔNIA (${sl.awake}h acordado) — alucinações ativas, exaustão crítica!</div>`:slv==2?`<div class="over-rp sleep-rp">Virado (${sl.awake?sl.awake+"h acordado · ":""}${N(sl.so)}/${N(sl.soM)} sono) — micro-cochilos e reflexos comprometidos.</div>`:slv==1?`<div class="over-rp sleep-rp">Sonolento (${N(sl.so)}/${N(sl.soM)} sono) — atenção reduzida.</div>`:""}${cs.length?`<div class="cond-tags" style="margin:6px 0">${cs.map(c=>{const b=condBase(c);return `<span class="ctag${CONDS[b]?" ct-"+b:""}">${E(condLabel(c))}</span>`}).join("")}</div>`:""}<div class="chips">${[["Desvantagem",-1],["Normal",0],["Vantagem",1]].map(([n,v])=>`<button data-a="dm" data-id="${v}" class="${dm==v?"on":""}">${n}</button>`).join("")}</div>
+ const wpnCard=eqs.length?`<div class="card eq-dice-card"><div class="row"><div class="lab g">${dual?"Empunhadura dupla":"Arma na mão"} (${hu}/2 mãos)</div>${dual?'<span class="tag gold">2 MÃOS ATIVAS</span>':hu==1?'<span class="tag ok">1 MÃO LIVRE</span>':""}</div>${eqs.map(i=>{
+  const um=uMeta(i),ai=um&&atrIdxMap[um.atr]!=null?atrIdxMap[um.atr]:null;
+  const am=ammoMatchOf(i.n);
+  const amItems=am?(d.items||[]).filter(x=>x.c=="muni"&&x.q>0&&am.rx.test(SMICON.norm(x.n))):[];
+  const amTotal=amItems.reduce((s,x)=>s+x.q,0),amFirst=amItems[0];
+  const amBadge=am?`<span class="tag${amTotal<=5?" red":amTotal<=12?" gold":" ok"}">Munição: ×${N(amTotal)}</span>`:"";
+  const fireBtns=am?(amFirst?`<div class="two"><button data-a="fire1" data-id="${E(amFirst.id)}">Atirar (−1)</button>${amFirst.q>=3?`<button data-a="fire3" data-id="${E(amFirst.id)}">Rajada (−3)</button>`:""}</div>`:"")+(amTotal<=10?`<button data-a="askmuni" data-id="${E(am.def)}">Pedir ${E(am.def)}</button>`:""):"";
+  return `<div class="it ${i.c=="unica"?"un"+(um?" un-u":""):rar(i)} eq-on"${uStyle(i)}>${ic(i)}<div class="g"><b>${E(i.n)}</b> ${uTags(i)}<span class="tag hand-tag">${handsOf(i)==1?"1 MÃO":"2 MÃOS"}</span>${amBadge}${i.desc?`<div class="it-desc">${E(i.desc)}</div>`:""}</div><div class="col">${ai!=null?`<button class="p" data-a="roll" data-id="${ai}">Rolar ${um.atr}</button>`:""}${fireBtns}</div></div>`;
+ }).join("")}</div>`:"";
+ const top=npc?"":`${wpnCard}<div class="card"><div class="lab">Dados de ${E(P[id])}</div>${secBtn}${ov?`<div class="over-rp">Sobrecarregado (+${N(r2(tot(d).s-d.cap))} slots) — risco em Agilidade e Barulho.</div>`:""}${sl.stim>0?`<div class="over-rp stim-rp">Estimulado (${sl.stim}h restantes) — segurando o sono; rebote ao acabar.</div>`:slv>=3?`<div class="over-rp sleep-rp">DELÍRIO DE INSÔNIA (${sl.awake}h acordado) — alucinações ativas, exaustão crítica!</div>`:slv==2?`<div class="over-rp sleep-rp">Virado (${sl.awake?sl.awake+"h acordado · ":""}${N(sl.so)}/${N(sl.soM)} sono) — micro-cochilos e reflexos comprometidos.</div>`:slv==1?`<div class="over-rp sleep-rp">Sonolento (${N(sl.so)}/${N(sl.soM)} sono) — atenção reduzida.</div>`:""}${cs.length?`<div class="cond-tags" style="margin:6px 0">${cs.map(c=>{const b=condBase(c);return `<span class="ctag${CONDS[b]?" ct-"+b:""}">${E(condLabel(c))}</span>`}).join("")}</div>`:""}<div class="chips">${[["Desvantagem",-1],["Normal",0],["Vantagem",1]].map(([n,v])=>`<button data-a="dm" data-id="${v}" class="${dm==v?"on":""}">${n}</button>`).join("")}</div>
  <div class="dice">${ATN.map((n,i)=>`<button data-a="roll" data-id="${i}"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-${ATI[i]}"/></svg><span>${n}</span><b>${fmtMod(a[i])}</b></button>`).join("")}<button data-a="roll" data-id="noise" class="noise"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-bar"/></svg><span>Teste de barulho</span><b>${fmtNb}</b></button></div></div>`;
  return `${npc?`<div class="card"><div class="lab">Dado de NPC</div>${secBtn}<input data-g="npc" maxlength="30" placeholder="Nome do NPC (obrigatório)" value="${E(g.npc||"")}"><p class="dim">Vantagem e desvantagem valem no d20.</p><div class="chips">${[["Desvantagem",-1],["Normal",0],["Vantagem",1]].map(([n,v])=>`<button data-a="dm" data-id="${v}" class="${dm==v?"on":""}">${n}</button>`).join("")}</div></div>`:top}
  <div class="card"><div class="lab">Outros dados</div><div class="chips">${[4,6,8,10,12,20,100].map(n=>`<button data-a="free" data-id="1d${n}">d${n}</button>`).join("")}</div><div class="row"><input class="g" data-g="dx" placeholder="Ex.: 3d6+2" value="${E(g.dx||"")}"><button class="p" data-a="free">Rolar</button></div></div>
@@ -560,39 +723,70 @@ function searchHtml(q){
 }
 
 function md(d){
- const cust=grp.modelos||[];
- const custOpt=cust.length?`<optgroup label="Meus modelos">${cust.map(m=>`<option value="c:${E(m.id)}">${E(m.n)}</option>`).join("")}</optgroup>`:"";
- const opts=custOpt+Object.keys(CAT).map(k=>{const o=T.map((x,i)=>x[1]==k?`<option value="t:${i}">${E(x[0])}</option>`:"").join("");return o?`<optgroup label="${E(CAT[k])}">${o}</optgroup>`:""}).join("");
+ if(mtab=="bag")return bag(d,1);
+ if(mtab=="criar"){
+  const cust=grp.modelos||[];
+  const custOpt=cust.length?`<optgroup label="Meus modelos">${cust.map(m=>`<option value="c:${E(m.id)}">${E(m.n)}</option>`).join("")}</optgroup>`:"";
+  const opts=custOpt+Object.keys(CAT).map(k=>{const o=T.map((x,i)=>x[1]==k?`<option value="t:${i}">${E(x[0])}</option>`:"").join("");return o?`<optgroup label="${E(CAT[k])}">${o}</optgroup>`:""}).join("");
+  const isWpn=WPN.includes(f.c);
+  return `<div class="card${f.eid?" editing":""}" id="item-form"><div class="lab">${f.eid?"Editar item de "+E(P[sel]):"Criar item p/ "+E(P[sel])+" ou Saque"}</div>
+   <input id="m-search" data-ms placeholder="Buscar no catálogo (ex.: 9mm, lata, INT, adagas…)" value="${E(mSearch)}" autocomplete="off">
+   <div id="ms-res" class="ms-res">${searchHtml(mSearch)}</div>
+   <select id="modelo" data-t aria-label="Modelo pronto"><option value="">Ou escolher da lista…</option>${opts}</select>
+   <input id="f-n" data-f="n" placeholder="Nome do item" value="${E(f.n)}">
+   <select id="f-c" data-f="c" aria-label="Categoria">${Object.keys(CAT).map(k=>`<option value="${k}" ${k==f.c?"selected":""}>${E(CAT[k])}</option>`).join("")}</select>
+   ${isWpn?`<div class="chips" style="margin-top:4px">${[["","Mãos: Auto"],["1","1 Mão (pode empunhadura dupla)"],["2","2 Mãos"]].map(([v,l])=>`<button data-a="fhands" data-id="${v}" class="${String(f.h||"")==v?"on":""}">${l}</button>`).join("")}</div>`:""}
+   ${!isWpn&&(f.c=="vest"||f.c=="equip"||f.c=="ferr")?`<div class="row" style="margin-top:4px"><select data-f="bs" aria-label="Slot de corpo" class="g">${[["","Slot corpo: Auto"],...Object.entries(BODY_SLOTS)].map(([k,l])=>`<option value="${k}" ${f.bs==k?"selected":""}>${E(l)}</option>`).join("")}</select><input data-f="durMax" inputmode="numeric" style="max-width:110px" placeholder="Durab. (ex.: 5)" value="${E(f.durMax)}"></div>`:""}
+   <input id="f-desc" data-f="desc" maxlength="160" placeholder="Descrição / efeito / regra (opcional)" value="${E(f.desc)}">
+   <input id="f-e" data-f="e" maxlength="60" placeholder="Sobra ao consumir (opcional, ex.: Garrafa vazia)" value="${E(f.e)}">
+   <details class="m-list" data-dk="md-icos"><summary>Escolher símbolo (${f.ic||"Auto"})</summary><div class="syms icos" style="margin-top:6px"><button data-a="ico" data-id="" class="${!f.ic?"on":""}"><svg viewBox="0 0 48 48" aria-hidden="true"><use id="auto-use" href="#i-${SMICON.of(f.n,f.c)}"/></svg><span>Auto</span></button>${Object.keys(SMICON.S).map(k=>`<button data-a="ico" data-id="${k}" class="${f.ic==k?"on":""}" aria-label="${k}"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-${k}"/></svg><span>${k}</span></button>`).join("")}</div></details>
+   <div class="row"><input id="f-s" data-f="s" inputmode="decimal" placeholder="Slots (0,1…)" value="${E(f.s)}"><input id="f-q" data-f="q" inputmode="numeric" placeholder="Qtd" value="${E(f.q)}"><input id="f-v" data-f="v" placeholder="Sucata" value="${E(f.v)}"></div>
+   <div class="row"><input id="f-fo" data-f="fo" inputmode="decimal" placeholder="+Fome" value="${E(f.fo)}"><input id="f-se" data-f="se" inputmode="decimal" placeholder="+Sede" value="${E(f.se)}"><input id="f-so" data-f="so" inputmode="decimal" placeholder="+Sono/Energ." value="${E(f.so)}"></div>
+   <label class="chk"><input type="checkbox" data-fov ${f.ov?"checked":""}> Comida especial (pode ultrapassar o limite em até +${OVERFEED})</label>
+   <label class="chk"><input type="checkbox" data-fsave ${f.saveM?"checked":""}> Salvar nos meus modelos</label>
+   ${f.eid?`<div class="row" style="margin-top:6px"><button class="p g" data-a="add">Salvar alterações</button><button data-a="noedit">Cancelar</button></div>`:`<div class="row" style="margin-top:6px"><button class="p g" data-a="add">Adicionar à mochila</button><button data-a="addsq">Mandar pro saque</button></div>`}
+   <p class="dim">Cabem ${N(r2(d.cap-tot(d).s))} slots livres (+${OVERLOAD} de sobrecarga de risco).</p>
+   ${cust.length?`<details class="m-list" data-dk="md-mod"><summary>Meus modelos salvos (${cust.length})</summary>${cust.map(m=>`<div class="cod"><span class="g"><b>${E(m.n)}</b> <span class="dim">· ${N(m.s)} sl</span></span><button data-a="pickm" data-id="c:${E(m.id)}">Usar</button><button data-a="delm" data-id="${E(m.id)}" aria-label="Remover modelo">×</button></div>`).join("")}</details>`:""}</div>
+   ${saqueMaster()}`;
+ }
+ /* mtab == "stat" */
  const cs=condsOf(d),curAtr=atrOf(sel);
- return `<div class="card"><div class="row"><div class="g"><span class="dim">CÓDIGO DE ${E(P[sel]).toUpperCase()}</span><br><span class="code">${E(sec[sel]||"—")}</span></div><button data-a="code" data-id="${sel}">${sec[sel]?"Novo código":"Gerar código"}</button></div></div>
- ${statusCard(d,1)}
- <div class="card"><div class="row"><div class="lab g">Condições de RP</div><button class="mini-b${fxPrev?" p":""}" data-a="fxprev">${fxPrev?"Prévia: ON":"Ver efeito"}</button></div><p class="dim">Ativam efeitos imersivos na tela e ficha de ${E(P[sel])}.</p>
-  <div class="chips">${Object.entries(CONDS).map(([k,v])=>{const isI=k=="infectado",stI=isI?infStageOf(cs):0,on=isI?stI>0:cs.includes(k);return `<button data-a="ctog" data-id="${k}" class="${on?"on":""}">${isI&&stI?v.l+" "+ROM[stI]:v.l}</button>`}).join("")}</div>
-  <div class="row"><input class="g" data-g="cc" maxlength="36" placeholder="Outra condição (ex.: Braço ferido)" value="${E(g.cc||"")}"><button data-a="cadd">Adicionar</button></div></div>
- <div class="card"><details class="m-list" data-dk="md-atr" style="border:0;margin:0;padding:0"><summary>Atributos e máximos de ${E(P[sel])} (só mestre)</summary>
-  <div class="atr-ed">${ATN.map((n,i)=>`<div class="cod"><span class="g">${n}</span><button data-a="at-" data-id="${i}">−</button><b class="atr-v">${curAtr[i]>0?"+"+curAtr[i]:curAtr[i]}</b><button data-a="at+" data-id="${i}">+</button></div>`).join("")}
-  ${[["pvMax","PV Máx"],["estMax","Estabilidade Máx"],["fomeMax","Fome Máx"],["sedeMax","Sede Máx"],["sonoMax","Sono Máx"]].map(([k,l])=>`<div class="cod"><span class="g">${l}</span><button data-a="mx-" data-id="${k}">−</button><b class="atr-v">${maxOf(d,sel,k)}</b><button data-a="mx+" data-id="${k}">+</button></div>`).join("")}</div>
-  <button data-a="atrreset" style="width:100%;margin-top:6px">Restaurar atributos padrão</button></details></div>
- <div class="card"><div class="row"><span class="g">Mexer na sucata do grupo</span><button data-a="pay" class="${canPay(sel)?"p":""}">${canPay(sel)?"Pode":"Não pode"}</button></div></div>
- <div class="card"><div class="row"><label class="g" for="cap">Capacidade da mochila (slots)</label><input id="cap" type="number" min="1" step="0.5" data-cap value="${d.cap}"></div></div>
- <div class="card${f.eid?" editing":""}" id="item-form"><div class="lab">${f.eid?"Editar item":"Criar item"}</div>
- <input id="m-search" data-ms placeholder="Buscar no catálogo (ex.: 9mm, lata, kit…)" value="${E(mSearch)}" autocomplete="off">
- <div id="ms-res" class="ms-res">${searchHtml(mSearch)}</div>
- <select id="modelo" data-t aria-label="Modelo pronto"><option value="">Ou escolher da lista…</option>${opts}</select>
- <input id="f-n" data-f="n" placeholder="Nome do item" value="${E(f.n)}">
- <select id="f-c" data-f="c" aria-label="Categoria">${Object.keys(CAT).map(k=>`<option value="${k}" ${k==f.c?"selected":""}>${E(CAT[k])}</option>`).join("")}</select>
- <input id="f-desc" data-f="desc" maxlength="160" placeholder="Descrição / nota (opcional)" value="${E(f.desc)}">
- <input id="f-e" data-f="e" maxlength="60" placeholder="Sobra ao consumir (opcional, ex.: Garrafa vazia)" value="${E(f.e)}">
- <div class="lab" style="margin-top:8px">Símbolo</div><div class="syms icos"><button data-a="ico" data-id="" class="${!f.ic?"on":""}"><svg viewBox="0 0 48 48" aria-hidden="true"><use id="auto-use" href="#i-${SMICON.of(f.n,f.c)}"/></svg><span>Auto</span></button>${Object.keys(SMICON.S).map(k=>`<button data-a="ico" data-id="${k}" class="${f.ic==k?"on":""}" aria-label="${k}"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-${k}"/></svg><span>${k}</span></button>`).join("")}</div>
- <div class="row"><input id="f-s" data-f="s" inputmode="decimal" placeholder="Slots (0,1…)" value="${E(f.s)}"><input id="f-q" data-f="q" inputmode="numeric" placeholder="Qtd" value="${E(f.q)}"><input id="f-v" data-f="v" placeholder="Sucata" value="${E(f.v)}"></div>
- <div class="row"><input id="f-fo" data-f="fo" inputmode="decimal" placeholder="+Fome" value="${E(f.fo)}"><input id="f-se" data-f="se" inputmode="decimal" placeholder="+Sede" value="${E(f.se)}"><input id="f-so" data-f="so" inputmode="decimal" placeholder="+Sono/Energ." value="${E(f.so)}"></div>
- <label class="chk"><input type="checkbox" data-fov ${f.ov?"checked":""}> Comida especial (pode ultrapassar o limite em até +${OVERFEED})</label>
- <label class="chk"><input type="checkbox" data-fsave ${f.saveM?"checked":""}> Salvar nos meus modelos</label>
- ${f.eid?`<div class="row" style="margin-top:6px"><button class="p g" data-a="add">Salvar alterações</button><button data-a="noedit">Cancelar</button></div>`:`<div class="row" style="margin-top:6px"><button class="p g" data-a="add">Adicionar à mochila</button><button data-a="addsq">Mandar pro saque</button></div>`}
- <p class="dim">Cabem ${N(r2(d.cap-tot(d).s))} slots livres (+${OVERLOAD} de sobrecarga de risco).</p>
- ${cust.length?`<details class="m-list" data-dk="md-mod"><summary>Meus modelos salvos (${cust.length})</summary>${cust.map(m=>`<div class="cod"><span class="g"><b>${E(m.n)}</b> <span class="dim">· ${N(m.s)} sl</span></span><button data-a="pickm" data-id="c:${E(m.id)}">Usar</button><button data-a="delm" data-id="${E(m.id)}" aria-label="Remover modelo">×</button></div>`).join("")}</details>`:""}</div>
- ${saqueMaster()}
- ${bag(d,1)}`}
+ return `${statusCard(d,1)}
+  <div class="card"><div class="row"><div class="lab g">Condições de RP</div><button class="mini-b${fxPrev?" p":""}" data-a="fxprev">${fxPrev?"Prévia: ON":"Ver efeito"}</button></div><p class="dim">Ativam efeitos imersivos na tela e ficha de ${E(P[sel])}.</p>
+   <div class="chips">${Object.entries(CONDS).map(([k,v])=>{const isI=k=="infectado",stI=isI?infStageOf(cs):0,on=isI?stI>0:cs.includes(k);return `<button data-a="ctog" data-id="${k}" class="${on?"on":""}">${isI&&stI?v.l+" "+ROM[stI]:v.l}</button>`}).join("")}</div>
+   <div class="row"><input class="g" data-g="cc" maxlength="36" placeholder="Outra condição (ex.: Braço ferido)" value="${E(g.cc||"")}"><button data-a="cadd">Adicionar</button></div>
+  ${(()=>{
+   const icl=infClockOf(d);
+   if(!icl||icl.stage>=3)return "";
+   return `<div class="inf-mctrl">
+    <div class="row"><span class="g" style="font-size:12px"><b>Relógio Infecção (Estágio ${ROM[icl.stage]}):</b> Dia ${icl.days}/${icl.max}${icl.held?" · Estabilizado":""}</span></div>
+    <div class="row" style="margin-top:5px">
+     <button class="mini-b" data-a="infd" data-id="-1">−1 dia</button>
+     <button class="mini-b" data-a="infd" data-id="1">+1 dia</button>
+     <button class="mini-b${icl.held?" p":""}" data-a="infhold">${icl.held?"Estabilizado":"Estabilizar"}</button>
+     <button class="mini-b" data-a="infm" data-id="-1">Máx −</button>
+     <button class="mini-b" data-a="infm" data-id="1">Máx +</button>
+    </div>
+   </div>`;
+  })()}</div>
+  <div class="card"><details class="m-list" data-dk="md-tr" style="border:0;margin:0;padding:0"><summary>Traumas, Cicatrizes e Traços (${(d.tracos||[]).length})</summary>
+   <div class="chips" style="margin-top:6px">${Object.entries(TRACO_TYPES).map(([k,l])=>`<button data-a="trt" data-id="${k}" class="${trF.t==k?"on":""}">${l}</button>`).join("")}</div>
+   <input data-tr="n" maxlength="44" placeholder="Nome (ex.: Claustrofobia, Cicatriz no ombro)" value="${E(trF.n)}">
+   <input data-tr="d" maxlength="140" placeholder="Efeito / nota (opcional)" value="${E(trF.d)}">
+   <button class="p" data-a="tradd" style="width:100%">Adicionar à ficha</button>
+   <div class="lab" style="font-size:11px;margin-top:8px">Atalhos rápidos</div>
+   <div class="chips">${TRACO_PRESETS.map((p,idx)=>`<button data-a="trpre" data-id="${idx}">+ ${E(p.n)}</button>`).join("")}</div>
+  </details></div>
+  <div class="card"><details class="m-list" data-dk="md-atr" style="border:0;margin:0;padding:0"><summary>Atributos e máximos de ${E(P[sel])}</summary>
+   <div class="atr-ed">${ATN.map((n,i)=>`<div class="cod"><span class="g">${n}</span><button data-a="at-" data-id="${i}">−</button><b class="atr-v">${curAtr[i]>0?"+"+curAtr[i]:curAtr[i]}</b><button data-a="at+" data-id="${i}">+</button></div>`).join("")}
+   ${[["pvMax","PV Máx"],["estMax","Estabilidade Máx"],["fomeMax","Fome Máx"],["sedeMax","Sede Máx"],["sonoMax","Sono Máx"]].map(([k,l])=>`<div class="cod"><span class="g">${l}</span><button data-a="mx-" data-id="${k}">−</button><b class="atr-v">${maxOf(d,sel,k)}</b><button data-a="mx+" data-id="${k}">+</button></div>`).join("")}</div>
+   <button data-a="atrreset" style="width:100%;margin-top:6px">Restaurar atributos padrão</button></details></div>
+  <div class="card"><details class="m-list" data-dk="md-cfg" style="border:0;margin:0;padding:0"><summary>Capacidade, sucata e código de ${E(P[sel])}</summary>
+   <div class="row" style="margin-top:8px"><label class="g" for="cap">Capacidade da mochila (slots)</label><input id="cap" type="number" min="1" step="0.5" data-cap value="${d.cap}"></div>
+   <div class="row" style="margin-top:6px"><span class="g">Mexer na sucata do grupo</span><button data-a="pay" class="${canPay(sel)?"p":""}">${canPay(sel)?"Pode":"Não pode"}</button></div>
+   <div class="row" style="margin-top:8px"><div class="g"><span class="dim">CÓDIGO DE ${E(P[sel]).toUpperCase()}</span><br><span class="code">${E(sec[sel]||"—")}</span></div><button data-a="code" data-id="${sel}">${sec[sel]?"Novo código":"Gerar código"}</button></div>
+  </details></div>`;
+}
 
 function cods(){
  const row=(k,n)=>`<div class="cod"><div class="g"><span class="dim">${E(n)}</span><br><span class="code">${E(sec[k]||"—")}</span></div><button data-a="${k=="mestre"?"mcode":"code"}" data-id="${k}">Novo código</button></div>`;
@@ -610,10 +804,21 @@ function cods(){
  })()}</div>`}
 
 function mv(){const d=plain[sel];
- const body=tab=="ofic"?`<div class="chips">${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${k==sel?"on":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${SMOF.view()}`:tab=="map"?SMMAP.view():tab=="radio"?SMRX.panel():tab=="notas"?SMNOTAS.view():tab=="dice"?`<div class="chips"><button data-a="npc" class="${npcOn?"on":""}">NPC</button>${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${!npcOn&&k==sel?"on":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${dicev(npcOn?"mestre":sel)}`:tab=="grp"?gv(1):tab=="cod"?cods():
-  `${tab=="bag"?masterOverview():`<div class="chips">${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${k==sel?"on":""} ${warns(plain[k],k).length?"low":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>`}
-  ${d?(tab=="afe"?afv(d):md(d)):docs[sel]?`<div class="card"><p class="red">Não consegui abrir a ficha de ${E(P[sel])}. Confira o código na aba Códigos.</p></div>`:`<div class="card"><p>${E(P[sel])} ainda não tem ficha.</p><p class="dim">A mochila é cifrada com o código do jogador, então o código nasce junto com a ficha.</p><button class="p" data-a="code" data-id="${sel}">Criar ficha e gerar código</button></div>`}`;
- return `<div class="row"><b class="g">PAINEL DO MESTRE</b>${grp.blackout?`<button class="mini-b p" data-a="blk" style="margin-right:4px">🔦 APAGÃO ON</button>`:""}<button data-a="out">Sair</button></div>${tabs([["bag","Fichas"],["ofic","Oficina"],["dice","Dados"],["map","Mapa"],["radio","Rádio"],["notas","Notas"],["afe","Afetos"],["grp","Grupo"],["cod","Códigos"]])}<div class="${tabFx?"fadein stagger":""}">${body}</div>`}
+ const body=tab=="ofic"?`<div class="chips">${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${k==sel?"on":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${SMOF.view()}`:tab=="map"?SMMAP.view():tab=="radio"?SMRX.panel():tab=="notas"?SMNOTAS.view():tab=="dice"?`<div class="chips"><button data-a="dtab" data-id="dice" class="${dtab=="dice"?"on":""}">Dados</button><button data-a="dtab" data-id="comb" class="${dtab=="comb"?"on":""}${SMCOMB.isActive()?" low":""}">Combate${SMCOMB.isActive()?" ●":""}</button></div>${dtab=="comb"?SMCOMB.view():`<div class="chips"><button data-a="npc" class="${npcOn?"on":""}">NPC</button>${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${!npcOn&&k==sel?"on":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${dicev(npcOn?"mestre":sel)}`}`:tab=="grp"?gv(1):tab=="cod"?cods():
+  (tab=="bag"?(()=>{
+   const sqCnt=(grp.saque||[]).length;
+   const sub=`<div class="chips">
+    <button data-a="mtab" data-id="mesa" class="${mtab=="mesa"?"on":""}">Mesa</button>
+    <button data-a="mtab" data-id="stat" class="${mtab=="stat"?"on":""}">Status</button>
+    <button data-a="mtab" data-id="bag" class="${mtab=="bag"?"on":""}">Mochila</button>
+    <button data-a="mtab" data-id="criar" class="${mtab=="criar"?"on":""}">Criar & Saque${sqCnt?` (${sqCnt})`:""}</button>
+   </div>`;
+   if(mtab=="mesa")return sub+masterAlerts()+masterOverview()+SMDM.view();
+   const pBar=`<div class="chips">${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${k==sel?"on":""} ${warns(plain[k],k).length?"low":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>`;
+   const inner=d?md(d):docs[sel]?`<div class="card"><p class="red">Não consegui abrir a ficha de ${E(P[sel])}. Confira o código na aba Códigos.</p></div>`:`<div class="card"><p>${E(P[sel])} ainda não tem ficha.</p><p class="dim">A mochila é cifrada com o código do jogador, então o código nasce junto com a ficha.</p><button class="p" data-a="code" data-id="${sel}">Criar ficha e gerar código</button></div>`;
+   return sub+pBar+inner;
+  })():`<div class="chips">${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${k==sel?"on":""} ${warns(plain[k],k).length?"low":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${d?afv(d):`<div class="card"><p class="dim">${E(P[sel])} ainda não tem ficha aberta.</p></div>`}`);
+ return `<div class="row"><b class="g">PAINEL DO MESTRE</b>${grp.blackout?`<button class="mini-b p" data-a="blk" style="margin-right:4px"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-torch"/></svg> APAGÃO ON</button>`:""}<button data-a="out">Sair</button></div>${(()=>{const mb={};const rc=SMOF.readyCount();if(rc)mb.ofic=rc;if(SMCOMB.isActive())mb.dice="rdot";return tabs([["bag","Fichas"],["ofic","Oficina"],["dice","Dados"],["map","Mapa"],["radio","Rádio"],["notas","Notas"],["afe","Afetos"],["grp","Grupo"],["cod","Códigos"]],mb)})()}<div class="${tabFx?"fadein stagger":""}">${body}</div>`}
 
 function lv(){const m=pick=="mestre",n=m?6:4;
  const btn=(k,l)=>`<button data-a="pick" data-id="${k}" class="ava ${k==pick?"on":""}" aria-pressed="${k==pick}" aria-label="${E(l)}" title="${E(l)}">${k=="mestre"?"<b>MESTRE</b>":av(k,"")}</button>`;
@@ -636,9 +841,19 @@ function view(){
   const bdg={};
   if(incCount)bdg.bag=incCount;else if(lootCount)bdg.bag="dot";
   if(afNew)bdg.afe="rdot";
-  if(SMOF.readyMine())bdg.ofic="dot";
-  const notif=tab=="bag"?"":incCount?`<button class="notif" data-a="tab" data-id="bag"><i>●</i><span class="g">${incCount==1?"1 entrega pendente":incCount+" entregas pendentes"}</span><b>Ver</b></button>`:lootCount?`<button class="notif loot" data-a="tab" data-id="bag"><i>●</i><span class="g">Saque disponível (${lootCount} ${lootCount==1?"item":"itens"})</span><b>Abrir</b></button>`:"";
-  h+=`<div class="row"><b class="g">${E(docs[me]?.name||P[me])}</b><button data-a="out">Sair</button></div>${tabs([["bag","Mochila"],["ofic","Oficina"],["dice","Dados"],["map","Mapa"],["notas","Notas"],["afe","Afetos"],["grp","Grupo"]],bdg)}${notif}<div class="${tabFx?"fadein stagger":""}">${tab=="ofic"?SMOF.view():tab=="map"?SMMAP.view():tab=="dice"?dicev(me):tab=="notas"?SMNOTAS.view():tab=="grp"?gv(0):tab=="afe"?afv(plain[me]):statusCard(plain[me],0)+bag(plain[me],0)}</div>`;
+  const rc=SMOF.readyCount();
+  if(rc)bdg.ofic=rc;
+  if(SMCOMB.isMyTurn())bdg.dice="rdot";
+  else if(SMCOMB.isActive())bdg.dice="dot";
+  const notifParts=[];
+  if(tab!="bag"&&incCount)notifParts.push(`<button class="notif" data-a="tab" data-id="bag"><i>●</i><span class="g">${incCount==1?"1 entrega pendente":incCount+" entregas pendentes"}</span><b>Ver</b></button>`);
+  if(tab!="bag"&&!incCount&&lootCount)notifParts.push(`<button class="notif loot" data-a="tab" data-id="bag"><i>●</i><span class="g">Saque disponível (${lootCount} ${lootCount==1?"item":"itens"})</span><b>Abrir</b></button>`);
+  if(tab!="ofic"&&rc)notifParts.push(`<button class="notif loot" data-a="tab" data-id="ofic"><i>●</i><span class="g">${rc==1?"1 lote pronto na Oficina":rc+" lotes prontos na Oficina"}</span><b>Abrir</b></button>`);
+  if(SMCOMB.isMyTurn()&&(tab!="dice"||dtab!="comb"))notifParts.push(`<button class="notif" data-a="gocomb"><i>●</i><span class="g">É o seu turno no combate!</span><b>Ir</b></button>`);
+  const scavBan=SMMAP.openScavBanner(me);
+  if(scavBan){bdg.map="dot";if(tab!="map")notifParts.push(scavBan)}
+  const notif=notifParts.join("");
+  h+=`<div class="row"><b class="g">${E(docs[me]?.name||P[me])}</b><button data-a="out">Sair</button></div>${tabs([["bag","Mochila"],["ofic","Oficina"],["dice","Dados"],["map","Mapa"],["notas","Notas"],["afe","Afetos"],["grp","Grupo"]],bdg)}${notif}<div class="${tabFx?"fadein stagger":""}">${tab=="ofic"?SMOF.view():tab=="map"?SMMAP.view():tab=="dice"?`<div class="chips"><button data-a="dtab" data-id="dice" class="${dtab=="dice"?"on":""}">Dados</button><button data-a="dtab" data-id="comb" class="${dtab=="comb"?"on":""}${SMCOMB.isActive()?" low":""}">Combate${SMCOMB.isActive()?" ●":""}</button></div>${dtab=="comb"?SMCOMB.view():dicev(me)}`:tab=="notas"?SMNOTAS.view():tab=="grp"?gv(0):tab=="afe"?afv(plain[me]):statusCard(plain[me],0)+bag(plain[me],0)}</div>`;
  }
  else h+=lv();
  if(db===SMDB&&!SMDB.online)h+=`<p class="red">Banco não configurado: salvando só neste aparelho.</p>`;
@@ -682,6 +897,40 @@ function persist(id,d){const own=myCode;let ok=false;return enq(async()=>{const 
  const k=await getKey(id,doc.salt,code),s=await SMC.seal(k.key,d);
  const nd={name:doc.name,salt:doc.salt,hash:doc.hash,v:3,...s};docs[id]=nd;await db.doc("players/"+id).set(nd);ok=true}).then(()=>{if(ok)syncAmmoStock(id,d);return ok})}
 function applyDia(){if(typeof grp.dia==="number")SMRADIO.setDia(grp.dia);fxUpdate()}
+function advanceHours(delta,silent){
+ if(!master||!(delta>0))return;
+ const curH=typeof grp.hora==="number"?grp.hora:14,curD=SMRADIO.dia;
+ let nh=curH+delta,nd=curD;
+ while(nh>=24){nh-=24;nd++}
+ saveG(o=>({...o,hora:nh,dia:nd}));
+ let crashed=[],tired=[];
+ for(const k of Object.keys(P)){
+  if(!plain[k])continue;
+  const d=clone(plain[k]);
+  const oldAw=Math.max(0,Math.round(d.awake||0)),newAw=oldAw+delta;
+  d.awake=newAw;
+  const som=maxOf(d,k,"sonoMax");let cso=d.sono??som;
+  const prevStim=Math.max(0,Math.round(d.stim||0));
+  if(prevStim>0){
+   d.stim=Math.max(0,prevStim-delta);
+   if(d.stim===0&&d.stimCrash){
+    d.stimCrash=false;cso=clamp(cso-1,0,Math.max(som,cso));d.sono=cso;
+    note(d,"Rebote de estimulante: −1 sono");crashed.push(P[k]);
+   }
+  }else{
+   const dropN=Math.floor(newAw/8)-Math.floor(oldAw/8);
+   if(dropN>0){
+    cso=clamp(cso-dropN,0,Math.max(som,cso));d.sono=cso;
+    note(d,`Fadiga (${newAw}h acordado): −${dropN} sono`);tired.push(P[k]);
+   }
+  }
+  plain[k]=d;persist(k,d);
+ }
+ if(silent)return;
+ if(crashed.length)say(`Rebote de cafeína/estimulante em: ${crashed.join(", ")} (−1 sono).`,4500);
+ else if(tired.length)say(`+${delta}h · Cansaço bateu em ${tired.join(", ")} (−1 sono).`,3500);
+ else if(nd!==curD)say(`Passou para o Dia ${nd} · ${fmtH(nh)}.`,2500);
+}
 function saveG(fn){grp=fn(grp);applyDia();draw();enq(async()=>{const r=db.doc("group/main"),cur=r.get?await r.get():null;
  await r.set(cur&&cur.exists?fn({...grp0(),...cur.data()}):grp)})}
 const who=()=>master?sel:me;
@@ -705,16 +954,19 @@ function buildItem(){
  if(f.ic&&SMICON.S[f.ic])it.ic=f.ic;
  if(f.desc.trim())it.desc=f.desc.trim();
  if(f.ov)it.ov=true;
+ if(WPN.includes(f.c)&&(f.h=="1"||f.h=="2"))it.h=+f.h;
+ if(!WPN.includes(f.c)&&f.bs&&BODY_SLOTS[f.bs])it.bs=f.bs;
+ if(!WPN.includes(f.c)&&parseInt(f.durMax)>0){it.durMax=clamp(parseInt(f.durMax),1,50);it.dur=it.durMax}
  return it;
 }
 function saveModel(it){
- const m={id:uid(),n:it.n,c:it.c,s:it.s,fo:it.fo||0,se:it.se||0,so:it.so||0,v:it.v||0,e:it.e||"",ic:it.ic||"",desc:it.desc||"",ov:!!it.ov};
+ const m={id:uid(),n:it.n,c:it.c,s:it.s,fo:it.fo||0,se:it.se||0,so:it.so||0,v:it.v||0,e:it.e||"",ic:it.ic||"",desc:it.desc||"",ov:!!it.ov,...(it.h?{h:it.h}:{})};
  saveG(o=>{const list=[...(o.modelos||[])],ix=list.findIndex(x=>SMICON.norm(x.n)==SMICON.norm(m.n));
   if(ix>=0)list[ix]={...m,id:list[ix].id};else list.unshift(m);return{...o,modelos:list}});
 }
 function loadModel(id){
  const m=allModels().find(x=>x.id==id);if(!m)return;
- f={...f,n:m.n,c:m.c,s:String(m.s),q:String(clamp(parseInt(f.q)||1,1,999)),v:String(m.v||""),fo:String(m.fo||""),se:String(m.se||""),so:String(m.so||""),e:m.e||"",ic:m.ic||"",desc:m.desc||"",ov:!!m.ov};
+ f={...f,n:m.n,c:m.c,s:String(m.s),q:String(clamp(parseInt(f.q)||1,1,999)),v:String(m.v||""),fo:String(m.fo||""),se:String(m.se||""),so:String(m.so||""),e:m.e||"",ic:m.ic||"",desc:m.desc||"",ov:!!m.ov,h:m.h?String(m.h):""};
  mSearch="";pend=false;
  renderIntoApp();
 }
@@ -732,7 +984,7 @@ async function newCode(k,force=false){
    fomeMax:maxOf(base,k,"fomeMax"),sedeMax:maxOf(base,k,"sedeMax"),sonoMax:maxOf(base,k,"sonoMax"),
    pvMax:maxOf(base,k,"pvMax"),estMax:maxOf(base,k,"estMax"),
    ...(base.mxCustom?{mxCustom:true}:{}),
-   awake:base.awake||0,stim:base.stim||0,stimCrash:!!base.stimCrash,col:base.col||[],ofExp:base.ofExp||{},
+   awake:base.awake||0,stim:base.stim||0,stimCrash:!!base.stimCrash,col:base.col||[],ofExp:base.ofExp||{},tracos:base.tracos||[],infDays:base.infDays||0,infMax:base.infMax||0,infHold:!!base.infHold,
    h:base.h||[],af:base.af||[],cond:base.cond||[],notas:base.notas||[],...(base.atr?{atr:base.atr}:{})};
   const s=await SMC.seal(key.key,data),nd={name:P[k],salt,hash:key.hash,v:3,...s};
   await db.doc("secrets/"+k).set(await SMC.seal(mk,{code:c}));sec[k]=c;
@@ -782,9 +1034,11 @@ document.addEventListener("input",e=>{const t=e.target,D=t.dataset||{};
  if(t.id=="code"){codeVal=t.value.replace(/\D/g,"").slice(0,pick=="mestre"?6:4);t.value=codeVal}
  if(D.sq!==undefined&&snd)snd.q=t.value;
  if(D.ev!==undefined){evF[D.ev]=t.value;return}
+ if(D.tr!==undefined){trF[D.tr]=t.value;return}
  if(D.ms!==undefined){mSearch=t.value;const box=$("#ms-res");if(box)box.innerHTML=searchHtml(mSearch);return}
  if(D.bs!==undefined){bagSearch=t.value;const box=$("#bag-list");const d=plain[who()];if(box&&d)box.innerHTML=bagListHtml(d,master?1:0);return}
  if(D.f==="n"||D.f==="c"){const u=document.getElementById("auto-use");if(u)u.setAttribute("href","#i-"+SMICON.of(D.f==="n"?t.value:f.n,D.f==="c"?t.value:f.c))}
+ if(D.f==="c"){f.c=t.value;draw();return}
  if(D.f!==undefined)f[D.f]=t.value;
  else if(D.g!==undefined)g[D.g]=t.value;
  else if(D.t!==undefined){if(t.value)loadModel(t.value)}});
@@ -855,6 +1109,105 @@ document.addEventListener("click",async e=>{
   say(cnt?`"${x.n}" marcado como ${AFST[st]} em mais ${cnt} ficha${cnt==1?"":"s"}.`:"Nenhuma outra ficha precisou atualizar.",3500);
   draw();return}
  if(a=="dm"){dm=+id;draw();return}
+ if(a=="dtab"){dtab=id=="comb"?"comb":"dice";draw();return}
+ if(a=="mtab"){mtab=id;draw();return}
+ if(a=="gtab"){gtab=id;draw();return}
+ if(a=="gtabp"){gtabP=id;draw();return}
+ /* --- vestimenta (corpo) e durabilidade (só colete/vestimenta, nunca armas) --- */
+ if(a=="wear")return mod(d=>{
+  const i=d.items.find(x=>x.id==id);if(!i)return;
+  const bs=bodySlotOf(i);if(!bs)return;
+  if(i.worn){
+   const r=noRoom(d,i.s);if(r)return r;
+   d.items=d.items.filter(x=>x!==i);
+   const{worn,id:_,q,...it}=i;put(d,it,q);
+   note(d,"Tirou "+i.n);return;
+  }
+  if(d.items.some(x=>x.worn&&bodySlotOf(x)==bs))return`Você já está vestindo algo em ${BODY_SLOTS[bs]}. Tire antes.`;
+  let nid=i.id;
+  if(i.q>1){i.q--;nid=uid();d.items.push({...i,id:nid,q:1,worn:true})}else i.worn=true;
+  eqFlashId=nid;setTimeout(()=>{if(eqFlashId==nid)eqFlashId=""},900);
+  note(d,"Vestiu "+i.n);
+ },null,"Vestimenta alterada");
+ if(a=="dur-"||a=="dur+")return mod(d=>{
+  const i=d.items.find(x=>x.id==id);if(!i||!hasDurability(i))return;
+  const du=durOfItem(i);
+  if(a=="dur-"){
+   if(du.cur<=0)return"Este item já está quebrado.";
+   i.durMax=du.max;i.dur=du.cur-1;
+   SMEV.popNum("−1 durab.","neg",b);
+   note(d,`${i.n}: durabilidade ${i.dur}/${du.max}`);
+  }else{
+   if(du.cur>=du.max)return"Já está inteiro.";
+   if(!master){
+    const tape=d.items.find(x=>/fita adesiva|componente|engrenagem/.test(SMICON.norm(x.n))&&x.q>0);
+    if(!tape)return"Precisa de 1× Fita adesiva na mochila para reparar (ou peça ao Mestre).";
+    drop(d,tape);
+   }
+   i.durMax=du.max;i.dur=du.cur+1;
+   SMEV.popNum("+1 durab.","pos",b);
+   note(d,`Reparou ${i.n} (${i.dur}/${du.max})`);
+  }
+ },null,"Durabilidade alterada");
+ /* --- coletar chuva (efeito prático do clima) --- */
+ if(a=="rainfill"){
+  if(grp.clima!="chuva"&&grp.clima!="tempestade"){say("Só é possível coletar água na chuva.");return}
+  return mod(d=>{
+   const i=d.items.find(x=>x.id==id);if(!i)return;
+   const kn=SMICON.norm(i.n),targetName=kn=="galao vazio"?"Galão de água":"Água";
+   const tm=T.find(x=>x[0]==targetName);if(!tm)return;
+   const it={n:tm[0],c:tm[1],s:tm[2],fo:tm[3]||0,se:tm[4]||0,v:tm[5]||0,...(tm[6]?{e:tm[6]}:{})};
+   const delta=r2(it.s-i.s);
+   if(delta>0){const err=noRoom(d,delta);if(err)return err}
+   drop(d,i);put(d,it,1);
+   SMEV.popNum("+1 "+it.n,"pos",b);
+   note(d,"Coletou chuva: +1 "+it.n);
+  },null,"Coletou chuva");
+ }
+ /* --- cozinha e preparo --- */
+ if(a=="prepw")return mod(d=>{
+  const flt=d.items.find(i=>/filtro de agua/.test(SMICON.norm(i.n))&&i.q>0);if(!flt)return"Precisa de um Filtro de água.";
+  const src=d.items.find(i=>SMICON.norm(i.n)=="garrafa vazia"&&i.q>0)||d.items.find(i=>SMICON.norm(i.n)=="agua"&&i.q>0);
+  if(!src)return"Precisa de Garrafa vazia ou Água.";
+  const it={n:"Água purificada",c:"alim",s:1,fo:0,se:2,v:45,e:"Garrafa vazia",ov:true,desc:"Purificada com filtro · hidratação extra."};
+  const delta=r2(it.s-src.s);if(delta>0){const err=noRoom(d,delta);if(err)return err}
+  drop(d,src);put(d,it,1);note(d,"Purificou 1× Água purificada");
+ },null,"Purificou água");
+ if(a=="prepc")return mod(d=>{
+  const cf=d.items.find(i=>SMICON.norm(i.n)=="cafe"&&i.q>0),ag=d.items.find(i=>SMICON.norm(i.n)=="agua"&&i.q>0);
+  if(!cf||!ag)return"Precisa de Café e Água na mochila.";
+  drop(d,cf);drop(d,ag);
+  put(d,{n:"Café quente",c:"alim",s:1,fo:0,se:1,so:3,v:100,e:"Garrafa vazia",ov:true,desc:"Preparado na hora · +3 sono e +1 sede."},1);
+  note(d,"Preparou 1× Café quente");
+ },null,"Preparou café quente");
+ if(a=="prepm")return mod(d=>{
+  const i=d.items.find(x=>x.id==id&&i.q>0);if(!i)return;
+  const it={n:i.n+" (quente)",c:"alim",s:i.s,fo:r2((i.fo||1)+1),se:i.se||0,v:i.v||0,...(i.e?{e:i.e}:{}),ov:true,desc:"Refeição aquecida · mais nutritiva (SACIA+)."};
+  drop(d,i);put(d,it,1);note(d,"Aqueceu 1× "+i.n);
+ },null,"Aqueceu refeição");
+ /* --- relógio de infecção (Mestre) --- */
+ if(a=="infd"){if(!master)return;return mod(d=>{const icl=infClockOf(d);if(!icl||icl.stage>=3)return;d.infDays=clamp(icl.days+(+id||0),0,icl.max);d.infMax=icl.max;note(d,`Relógio Infecção: Dia ${d.infDays}/${icl.max}`)})}
+ if(a=="infhold"){if(!master)return;return mod(d=>{d.infHold=!d.infHold;note(d,d.infHold?"Infecção estabilizada hoje":"Estabilização removida")})}
+ if(a=="infm"){if(!master)return;return mod(d=>{const icl=infClockOf(d);if(!icl||icl.stage>=3)return;d.infMax=clamp(icl.max+(+id||0),1,15);d.infDays=clamp(icl.days,0,d.infMax);note(d,`Prazo do estágio: ${d.infMax} dias`)})}
+ /* --- traumas, cicatrizes e traços (Mestre) --- */
+ if(a=="trt"){trF.t=id;draw();return}
+ if(a=="tradd"){if(!master)return;const n=trF.n.trim();if(!n){say("Digite o nome do trauma/cicatriz/traço.");return}
+  const item={id:uid(),t:TRACO_TYPES[trF.t]?trF.t:"traco",n,d:trF.d.trim()};trF={t:trF.t,n:"",d:""};
+  return mod(d=>{d.tracos=[...(d.tracos||[]),item];note(d,`${TRACO_TYPES[item.t]}: ${item.n}`)})}
+ if(a=="trpre"){if(!master)return;const p=TRACO_PRESETS[+id];if(!p)return;
+  return mod(d=>{if((d.tracos||[]).some(x=>x.n==p.n))return"Já possui este traço.";d.tracos=[...(d.tracos||[]),{id:uid(),...p}];note(d,`${TRACO_TYPES[p.t]}: ${p.n}`)})}
+ if(a=="trdel"){if(!master)return;return mod(d=>{d.tracos=(d.tracos||[]).filter(x=>x.id!=id);note(d,"Removeu trauma/traço")})}
+ if(a=="ovopen"){sel=id;cat="all";bagSearch="";mtab="stat";draw();return}
+ if(a=="fhands"){f.h=id;draw();return}
+ if(a=="fire1"||a=="fire3"){
+  const qtd=a=="fire3"?3:1,cur=plain[who()],i0=cur?.items.find(x=>x.id==id);if(!i0)return;
+  const n=Math.min(qtd,i0.q);
+  SMEV.popNum("−"+n+" "+i0.n,"neg",b);
+  return mod(d=>{const it=d.items.find(x=>x.id==id);if(!it)return;it.q-=n-1;note(d,`Disparou (−${n} ${it.n})`);drop(d,it)},null,`Disparo (−${n} ${i0.n})`);
+ }
+ if(a=="gocomb"){tab="dice";dtab="comb";tabFx=true;draw();return}
+ if(a=="askmuni"){await SMOF.quickOrder(id,1);return}
+ if(a=="resetcargos"){if(!master||!sure("resetcargos"))return;saveG(o=>({...o,cargos:{}}));say("Todos os cargos voltaram para Membro.",3000);return}
  if(a=="fxprev"){if(master){fxPrev=!fxPrev;draw()}return}
  /* ---------- ações em grupo (mestre) ---------- */
  if(a=="gaall"){if(!master)return;gaSel=new Set(Object.keys(P).filter(k=>plain[k]));draw();return}
@@ -948,14 +1301,18 @@ document.addEventListener("click",async e=>{
  if(a=="pickm"){loadModel(id);return}
  if(a=="delm"){if(!sure(a+id))return;saveG(o=>({...o,modelos:(o.modelos||[]).filter(m=>m.id!=id)}));return}
  if(a=="edit"){const i=plain[sel]?.items.find(x=>x.id==id);if(!i)return;
-  f={n:i.n,c:i.c,s:String(i.s),q:String(i.q),v:String(i.v||""),fo:String(i.fo||""),se:String(i.se||""),so:String(i.so||""),e:i.e||"",ic:i.ic||"",desc:i.desc||"",ov:!!i.ov,eid:i.id,saveM:false};
-  mSearch="";draw();$("#item-form")?.scrollIntoView({behavior:"smooth",block:"start"});return}
+  f={n:i.n,c:i.c,s:String(i.s),q:String(i.q),v:String(i.v||""),fo:String(i.fo||""),se:String(i.se||""),so:String(i.so||""),e:i.e||"",ic:i.ic||"",desc:i.desc||"",ov:!!i.ov,h:i.h?String(i.h):"",eid:i.id,saveM:false};
+  mSearch="";mtab="criar";draw();$("#item-form")?.scrollIntoView({behavior:"smooth",block:"start"});return}
+ if(a=="dup"){if(!master)return;const i=plain[sel]?.items.find(x=>x.id==id);if(!i)return;
+  f={n:i.n,c:i.c,s:String(i.s),q:"1",v:String(i.v||""),fo:String(i.fo||""),se:String(i.se||""),so:String(i.so||""),e:i.e||"",ic:i.ic||"",desc:i.desc||"",ov:!!i.ov,h:i.h?String(i.h):"",eid:"",saveM:false};
+  mSearch="";mtab="criar";draw();say("Item copiado no formulário — edite ou adicione!",2500);$("#item-form")?.scrollIntoView({behavior:"smooth",block:"start"});return}
  if(a=="noedit"){f=blankF(f.c);mSearch="";draw();return}
  /* ---------- condições de RP (só mestre) ---------- */
  if(a=="ctog"){if(!master)return;return mod(d=>{const cs=condsOf(d);
   if(id=="infectado"){
    const stI=infStageOf(cs),clean=cs.filter(x=>!isInf(x)),next=(stI+1)%4;
    d.cond=next?[...clean,"infectado"+next]:clean;
+   d.infDays=0;d.infHold=false;d.infMax=next==1?4:next==2?5:0;
    note(d,next?"Condição: Infectado "+ROM[next]:"Removeu condição: Infectado");
    return;
   }
@@ -983,39 +1340,13 @@ document.addEventListener("click",async e=>{
    note(d,"Atributos restaurados ao padrão")})}
  /* ---------- tempo, clima e virar o dia (só mestre) ---------- */
  if(a=="hr"||a=="hrset"){if(!master)return;
-  const curH=typeof grp.hora==="number"?grp.hora:14,curD=SMRADIO.dia;
   const delta=a=="hr"?+id:0;
+  if(delta>0){advanceHours(delta);return}
+  const curH=typeof grp.hora==="number"?grp.hora:14,curD=SMRADIO.dia;
   let nh=a=="hrset"?+id:curH+delta,nd=curD;
   while(nh>=24){nh-=24;nd++}while(nh<0){nh+=24;nd=Math.max(0,nd-1)}
   saveG(o=>({...o,hora:nh,dia:nd}));
-  if(delta>0){
-   let crashed=[],tired=[];
-   for(const k of Object.keys(P)){
-    if(!plain[k])continue;
-    const d=clone(plain[k]);
-    const oldAw=Math.max(0,Math.round(d.awake||0)),newAw=oldAw+delta;
-    d.awake=newAw;
-    const som=maxOf(d,k,"sonoMax");let cso=d.sono??som;
-    const prevStim=Math.max(0,Math.round(d.stim||0));
-    if(prevStim>0){
-     d.stim=Math.max(0,prevStim-delta);
-     if(d.stim===0&&d.stimCrash){
-      d.stimCrash=false;cso=clamp(cso-1,0,Math.max(som,cso));d.sono=cso;
-      note(d,"Rebote de estimulante: −1 sono");crashed.push(P[k]);
-     }
-    }else{
-     const dropN=Math.floor(newAw/8)-Math.floor(oldAw/8);
-     if(dropN>0){
-      cso=clamp(cso-dropN,0,Math.max(som,cso));d.sono=cso;
-      note(d,`Fadiga (${newAw}h acordado): −${dropN} sono`);tired.push(P[k]);
-     }
-    }
-    plain[k]=d;persist(k,d);
-   }
-   if(crashed.length)say(`Rebote de cafeína/estimulante em: ${crashed.join(", ")} (−1 sono).`,4500);
-   else if(tired.length)say(`+${delta}h · Cansaço bateu em ${tired.join(", ")} (−1 sono).`,3500);
-   else if(nd!==curD)say(`Passou para o Dia ${nd} · ${fmtH(nh)}.`,2500);
-  }else if(nd!==curD)say(`Passou para o Dia ${nd} · ${fmtH(nh)}.`,2500);
+  if(nd!==curD)say(`Passou para o Dia ${nd} · ${fmtH(nh)}.`,2500);
   return}
  if(a=="wx"){if(!master||!CLIMAS[id])return;saveG(o=>({...o,clima:id}));return}
  if(a=="blk"){if(!master)return;const next=!grp.blackout;lastBlk=next;SMFX.playBlackout(next);saveG(o=>({...o,blackout:next}));say(next?"Modo Apagão ATIVADO — jogadores usam a lanterna.":"Energia restaurada.",3000);return}
@@ -1029,7 +1360,7 @@ document.addEventListener("click",async e=>{
   lastEvId=ev.id;try{sessionStorage.setItem("sm-evid",ev.id)}catch(_){}
   saveG(o=>({...o,ev}));
   if(ev.type=="whisper"){say("Sussurro secreto enviado só para "+P[ev.to]+".",3500)}
-  else{SMEV.playLiveEvent(ev)}
+  else{SMEV.playLiveEvent(ev);SMNOTAS.logDiary("evento",(ev.title||ev.type.toUpperCase())+(ev.text?": "+ev.text.slice(0,90):""))}
   evF={...evF,title:"",text:""};draw();return}
  if(a=="tmgo"){if(!master)return;const dur=+id||60,tm={end:Date.now()+dur*1000,dur,label:(evF.tlab||"").trim()||"PRESSÃO NA CENA"};
   saveG(o=>({...o,timer:tm}));SMEV.syncTimer();say("Cronômetro de "+dur+"s iniciado para toda a mesa.",2500);return}
@@ -1048,9 +1379,29 @@ document.addEventListener("click",async e=>{
    d.sono=clamp(cso-1,0,Math.max(som,cso));
    d.awake=Math.max(0,Math.round(d.awake||0))+8;
    if((d.stim||0)>0){d.stim=0;d.stimCrash=false}
+   const icl=infClockOf(d);
+   if(icl&&icl.stage<3){
+    if(d.infHold){
+     d.infHold=false;
+     note(d,`Infecção Estágio ${ROM[icl.stage]} estabilizada no Dia ${nextDia} (${icl.days}/${icl.max}).`);
+    }else{
+     const ndays=icl.days+1;
+     if(ndays>=icl.max){
+      const nextSt=icl.stage+1;
+      d.cond=[...condsOf(d).filter(x=>!isInf(x)),"infectado"+nextSt];
+      d.infDays=0;d.infMax=nextSt==2?5:0;
+      note(d,`Infecção avançou para Estágio ${ROM[nextSt]}!`);
+      SMNOTAS.logDiary("ferimento",`${P[k]}: infecção avançou para Estágio ${ROM[nextSt]}!`);
+     }else{
+      d.infDays=ndays;d.infMax=icl.max;
+      note(d,`Relógio de Infecção (Estágio ${ROM[icl.stage]}): Dia ${ndays}/${icl.max}`);
+     }
+    }
+   }
    note(d,`Dia ${nextDia}: −1 fome, −1 sede e −1 sono (${d.awake}h acord.)`);
    plain[k]=d;persist(k,d);cnt++;
   }
+  SMNOTAS.logDiary("evento",`Virou para o Dia ${nextDia} (07:00 · ${CLIMAS[grp.clima]||"Céu limpo"}).`);
   SMEV.showDayCut(nextDia,7,grp.clima);
   say(`Virou para o Dia ${nextDia} (07:00). Fome, sede e sono descontados de ${cnt} sobrevivente${cnt==1?"":"s"}.`,5000);
   return}
@@ -1112,6 +1463,7 @@ document.addEventListener("click",async e=>{
    }
    plain[k]=d;persist(k,d);cnt++;
   }
+  SMNOTAS.logDiary("evento",amb?`Acampamento interrompido na madrugada (+${hrs}h)!`:`Acampamento (${CAMP_Q[camp.q].l}, +${hrs}h${camp.fire?", fogueira":""}).`);
   SMEV.showRestCut(restObj);
   if(!amb)SMFX.pulsePositive("rest");
   say(amb?`Sono interrompido após ${hrs}h! Todos acordaram no susto.`:`Acampamento concluído (+${hrs}h · ${cnt} fichas atualizadas).`,4500);
@@ -1239,9 +1591,9 @@ document.addEventListener("click",async e=>{
      d.sono=clamp(curSo+sg,0,limSo);
      const sh=stimHoursOf(i);
      if(sh){d.stim=Math.min(8,Math.max(0,Math.round(d.stim||0))+sh);d.stimCrash=true}
-     popTxt+="+"+N(sg)+" sono"+(sh?" ⚡"+sh+"h":"");
+     popTxt+="+"+N(sg)+" sono"+(sh?" +"+sh+"h estim.":"");
      if(d.sono>som)overNote=(overNote?overNote+" · ":"")+"Bem descansado ("+N(d.sono)+"/"+N(som)+")!";
-     else if(sh)overNote=(overNote?overNote+" · ":"")+"⚡ Estimulado por "+sh+"h (rebote ao acabar)";
+     else if(sh)overNote=(overNote?overNote+" · ":"")+"Estimulado por "+sh+"h (rebote ao acabar)";
     }
     if(h){
      const n=1+Math.floor(Math.random()*h);
@@ -1250,6 +1602,14 @@ document.addEventListener("click",async e=>{
      note(d,i.n+": +"+n+" PV (1d"+h+") → "+d.pv+"/"+max);
     }else{
      note(d,(i.c=="alim"?"Consumiu 1 ":"Usou 1 ")+i.n+(overNote?" · "+overNote:""));
+    }
+    if(/antibiotico|antisseptico/.test(SMICON.norm(i.n))){
+     const icl=infClockOf(d);
+     if(icl&&icl.stage<3){
+      d.infDays=Math.max(0,icl.days-1);d.infHold=true;
+      overNote=(overNote?overNote+" · ":"")+"Infecção estabilizada hoje (−1 dia)";
+      note(d,`Tratamento (${i.n}): infecção estabilizada (${d.infDays}/${icl.max})`);
+     }
     }
    },null,healDie(i0.n)?null:(i0.c=="alim"?"Consumiu ":"Usou ")+i0.n);
    if(healRoll){
@@ -1313,11 +1673,11 @@ document.addEventListener("click",async e=>{
   if(!master&&!canPay(me)){say("Você não pode mexer na sucata do grupo.");return}
   const signed=g.k=="-"?-v:v;
   SMEV.popNum((signed>0?"+":"−")+N(Math.abs(signed))+" sucata",signed>0?"gold":"neg",b);
-  const n={id:uid(),t:g.t.trim()+(master?"":" ("+P[me]+")"),v:signed};saveG(o=>({...o,log:[...(o.log||[]).filter(x=>x.id!=n.id),n]}));g={...g,t:"",v:""};msg="";return}
+  const n={id:uid(),t:g.t.trim()+(master?"":" ("+P[me]+")"),v:signed};saveG(o=>({...o,log:[...(o.log||[]).filter(x=>x.id!=n.id),n]}));SMNOTAS.logDiary("gasto",`${n.t} (${signed>0?"+":"−"}${N(Math.abs(signed))} sucata)`);g={...g,t:"",v:""};msg="";return}
  else if(a=="lx"&&!sure(a+id))return;
  else if(a=="lx")return saveG(o=>({...o,log:(o.log||[]).filter(x=>x.id!=id)}));
  else if(a=="va"){if(!g.vn.trim()){say("Dê um nome ao veículo.");return}
-  const n={id:uid(),n:g.vn.trim(),cap:Math.max(1,F(g.vc))};saveG(o=>({...o,veic:[...(o.veic||[]).filter(x=>x.id!=n.id),n]}));g={...g,vn:"",vc:""};msg="";return}
+  const n={id:uid(),n:g.vn.trim(),cap:Math.max(1,F(g.vc)),fuel:100,intg:100,items:[]};saveG(o=>({...o,veic:[...(o.veic||[]).filter(x=>x.id!=n.id),n]}));g={...g,vn:"",vc:""};msg="";return}
  else if(a=="vx"&&!sure(a+id))return;
  else if(a=="vx")return saveG(o=>({...o,veic:(o.veic||[]).filter(x=>x.id!=id)}));
  draw()});
@@ -1327,9 +1687,12 @@ document.addEventListener("click",async e=>{
 (async()=>{
  SMFX.init(SMEV.tremor);
  SMEV.init({P,CLIMAS,CAMP_Q,E,fmtH,todLab,grp:()=>grp,plain:()=>plain,master:()=>master,me:()=>me,maxOf,condsOf,condBase});
- SMMAP.init({db:()=>db,master:()=>master,me:()=>me,draw,enq,say,sure,P,E,uid,clamp});
- SMNOTAS.init({master:()=>master,me:()=>me,sel:()=>sel,who,plain:()=>plain,grp:()=>grp,P,E,av,uid,clone,saveG,mod,draw,say,sure});
- SMOF.init({grp:()=>grp,plain:()=>plain,master:()=>master,me:()=>me,who,canPay,atrOf,sleepState,condsOf,condBase,infStageOf,condLabel,tot,free,noRoom,put,drop,note,mod,txG,saveG,enq,db:()=>db,pushRoll,draw,say,sure,ding,av,ic,uid,N,E,r2,clamp,popNum:SMEV.popNum});
+ SMMAP.init({db:()=>db,master:()=>master,me:()=>me,grp:()=>grp,plain:()=>plain,saveG,mod,put,note,noRoom,atrOf,pushRoll,allModels,ic,N,r2,clone,CLIMAS,fmtH,advanceHours:h=>advanceHours(h,true),logDiary:SMNOTAS.logDiary,openMap:()=>{tab="map";draw()},draw,enq,say,sure,P,E,uid,clamp});
+ SMNOTAS.init({master:()=>master,me:()=>me,sel:()=>sel,who,plain:()=>plain,grp:()=>grp,P,E,av,uid,clone,saveG,mod,draw,say,sure,maxOf,dia:()=>SMRADIO.dia});
+ SMCOMB.init({master:()=>master,me:()=>me,grp:()=>grp,plain:()=>plain,P,E,N,av,uid,clamp,atrOf,maxOf,saveG,draw,say,sure,logDiary:SMNOTAS.logDiary,openPlayer:k=>{sel=k;tab="bag";mtab="stat";draw()}});
+ SMDM.init({master:()=>master,E,uid,clone,clamp,saveG,draw,say,logDiary:SMNOTAS.logDiary});
+ SMBASE.init({master:()=>master,who,grp:()=>grp,plain:()=>plain,P,E,N,ic,uid,r2,clamp,clone,canPay,gForm:()=>g,noRoom,put,drop,note,mod,txG,saveG,draw,say,sure,logDiary:SMNOTAS.logDiary});
+ SMOF.init({grp:()=>grp,plain:()=>plain,master:()=>master,me:()=>me,who,canPay,atrOf,sleepState,condsOf,condBase,infStageOf,condLabel,tot,free,noRoom,put,drop,note,mod,txG,saveG,enq,db:()=>db,pushRoll,draw,say,sure,ding,av,ic,uid,N,E,r2,clamp,popNum:SMEV.popNum,logDiary:SMNOTAS.logDiary});
  ensureAssets();buildTop();draw();
  try{const u=await claude.use("user");if(u)ed=!!((await u.canEdit())||(await u.isOwner()))}catch(_){}
  try{db=await claude.use("db")}catch(_){db=SMDB}

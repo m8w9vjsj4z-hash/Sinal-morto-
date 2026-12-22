@@ -4,7 +4,7 @@ var SMFX=(()=>{
  let tremorFn=()=>{};
  const tremor=sm=>tremorFn(sm);
  let cv=null,ctx=null,W=0,H=0,dpr=1,raf=0,lt=0;
- const st={wx:"limpo",tod:"day",cs:new Set(),inf:0,pvRatio:1,pvLow:false,fomeLow:false,pvZero:false,estZero:false,sleepLv:0};
+ const st={wx:"limpo",tod:"day",cs:new Set(),inf:0,pvRatio:1,pvLow:false,fomeLow:false,pvZero:false,estZero:false,estLv:0,sleepLv:0};
  const wxMix={chuva:0,tempestade:0,nevoa:0,cinzas:0};
  let drops=[],streaks=[],splashes=[],mist=[],ashes=[],spores=[],bloods=[],vapors=[],veins=null,cracks=null;
  let posWaves=[],posMotes=[],shadows=[],impacts=[],vPops=[],whispers=[];
@@ -15,8 +15,8 @@ var SMFX=(()=>{
  let ptr={x:-999,y:-999,vx:0,vy:0,t:0},nlEl=null,nlRaf=0,nlX=50,nlY=30;
 
  /* --- áudio procedural sincronizado --- */
- let sndOn=true,ac=null,nBuf=null,bed=null,bedWx="",cBed=null,cBedKey="",unlocked=false;
- try{const v=localStorage.getItem("sm-fxsnd");if(v==="0")sndOn=false}catch(_){}
+ let sndOn=true,visOn=true,ac=null,nBuf=null,bed=null,bedWx="",cBed=null,cBedKey="",unlocked=false;
+ try{const v=localStorage.getItem("sm-fxsnd");if(v==="0")sndOn=false;const vv=localStorage.getItem("sm-fxvis");if(vv==="0")visOn=false}catch(_){}
  const ambBusy=()=>!!document.getElementById("amb")?.classList.contains("on");
 
  function ensureAc(){
@@ -456,16 +456,37 @@ var SMFX=(()=>{
   try{localStorage.setItem("sm-fxsnd",sndOn?"1":"0")}catch(_){}
   syncBed();renderSndBtn();
  }
+ function toggleVis(){
+  visOn=!visOn;
+  try{localStorage.setItem("sm-fxvis",visOn?"1":"0")}catch(_){}
+  document.body.classList.toggle("fx-off",!visOn);
+  renderSndBtn();
+  if(!visOn){
+   if(raf){cancelAnimationFrame(raf);raf=0}
+   if(ctx)ctx.clearRect(0,0,W,H);
+  }else if(needLoop()&&!raf){lt=0;raf=requestAnimationFrame(loop)}
+ }
  function renderSndBtn(){
+  const host=document.getElementById("dock")||document.body;
   let b=document.getElementById("fx-snd");
   if(!b){
    b=document.createElement("button");b.id="fx-snd";b.className="fxs";
    b.setAttribute("aria-label","Som dos efeitos");
    b.onclick=toggleSnd;
-   document.body.appendChild(b);
+   host.appendChild(b);
   }
   b.classList.toggle("on",sndOn);
   b.innerHTML=`<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-${sndOn?"snd":"mute"}"/></svg><span>FX</span>`;
+  let bv=document.getElementById("fx-vis");
+  if(!bv){
+   bv=document.createElement("button");bv.id="fx-vis";bv.className="fxv";
+   bv.setAttribute("aria-label","Efeitos visuais na tela");
+   bv.onclick=toggleVis;
+   host.appendChild(bv);
+  }
+  bv.classList.toggle("on",visOn);
+  bv.innerHTML=`<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-est"/></svg><span>${visOn?"Tela":"Off"}</span>`;
+  document.body.classList.toggle("fx-off",!visOn);
  }
 
  function updateLight(cx,cy){
@@ -513,7 +534,7 @@ var SMFX=(()=>{
  }
  const rnd=(a,b)=>a+Math.random()*(b-a);
  const anyWxMix=()=>wxMix.chuva>.01||wxMix.tempestade>.01||wxMix.nevoa>.01||wxMix.cinzas>.01;
- const needLoop=()=>st.wx!="limpo"||anyWxMix()||st.pvLow||st.fomeLow||st.pvZero||st.estZero||st.sleepLv>0||st.cs.size>0||posWaves.length>0||posMotes.length>0||impacts.length>0;
+ const needLoop=()=>visOn&&(st.wx!="limpo"||anyWxMix()||st.pvLow||st.fomeLow||st.pvZero||st.estZero||st.estLv>0||st.sleepLv>0||st.cs.size>0||posWaves.length>0||posMotes.length>0||impacts.length>0);
 
  function mkDrop(top){
   const big=Math.random()<.28,r=big?rnd(3.2,5.6):rnd(1.1,3.1);
@@ -843,13 +864,23 @@ var SMFX=(()=>{
    drawEdgeVignette("165,30,22",p,.36);
   }
   if(st.fomeLow)drawEdgeVignette("6,5,3",.44,.42);
-  if(st.estZero){
-   if(Math.random()<.16){
-    const yy=rnd(0,H),hh=rnd(2,14);
-    ctx.fillStyle=Math.random()<.5?"rgba(230,60,50,.11)":"rgba(60,210,235,.1)";
+  if(st.estLv>=1||st.estZero){
+   const elv=st.estZero?3:st.estLv;
+   const vigA=elv==1?.16:elv==2?.32:.48;
+   const inner=elv==1?.46:elv==2?.36:.26;
+   const pulse=elv>=2?.06*Math.sin(now*(elv==3?.0045:.0022)):0;
+   drawEdgeVignette(elv>=3?"18,12,24":"16,20,30",vigA+pulse,inner);
+   const glitchChance=elv==1?.03:elv==2?.09:.24;
+   if(Math.random()<glitchChance){
+    const yy=rnd(0,H),hh=rnd(1.5,elv==3?16:elv==2?8:3);
+    ctx.fillStyle=Math.random()<.5?`rgba(235,62,54,${elv==3?.16:.08})`:`rgba(62,212,240,${elv==3?.15:.08})`;
     ctx.fillRect(0,yy,W,hh);
    }
-   drawEdgeVignette("14,16,24",.36,.34);
+   if(elv>=2&&Math.random()<.08){
+    const yy=rnd(0,H);
+    ctx.strokeStyle=`rgba(215,225,245,${elv==3?.18:.09})`;
+    ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(W,yy);ctx.stroke();
+   }
   }
 
   /* --- 5. CONDIÇÃO: INFECTADO (ESTÁGIOS I, II, III + BULBOS + ESPOROS REATIVOS) --- */
@@ -1120,9 +1151,9 @@ var SMFX=(()=>{
   raf=requestAnimationFrame(loop);
  }
 
- function sync(wx,tod,csList,pvLow,fomeLow,pvZero,estZero,infStageNum,pvRatio,fid,sleepLv){
+ function sync(wx,tod,csList,pvLow,fomeLow,pvZero,estZero,infStageNum,pvRatio,fid,sleepLv,estLv){
   setup();
-  const baseSet=new Set(csList),slv=sleepLv||0;
+  const baseSet=new Set(csList),slv=sleepLv||0,elv=estLv||0;
   /* dispara impacto ao vivo se o MESMO personagem ganhou condição nova, subiu infecção ou zerou sono */
   if(fid&&fid===lastFid){
    if(infStageNum>prevInf)triggerCondImpact("infectado",infStageNum);
@@ -1132,10 +1163,10 @@ var SMFX=(()=>{
   lastFid=fid||null;prevBases=new Set(baseSet);prevInf=infStageNum||0;prevSleep=slv;
 
   const hadInf=st.inf;
-  const key=wx+"|"+tod+"|"+[...baseSet].sort().join(",")+"|i"+(infStageNum||0)+"|s"+slv+"|"+(pvLow?1:0)+"|"+(fomeLow?1:0)+"|"+(pvZero?1:0)+"|"+(estZero?1:0);
+  const key=wx+"|"+tod+"|"+[...baseSet].sort().join(",")+"|i"+(infStageNum||0)+"|s"+slv+"|e"+elv+"|v"+(visOn?1:0)+"|"+(pvLow?1:0)+"|"+(fomeLow?1:0)+"|"+(pvZero?1:0)+"|"+(estZero?1:0);
   const changed=key!==vKey;vKey=key;
   st.wx=wx;st.tod=tod;st.cs=baseSet;st.inf=infStageNum||0;st.sleepLv=slv;st.pvRatio=typeof pvRatio==="number"?pvRatio:1;
-  st.pvLow=!!pvLow;st.fomeLow=!!fomeLow;st.pvZero=!!pvZero;st.estZero=!!estZero;
+  st.pvLow=!!pvLow;st.fomeLow=!!fomeLow;st.pvZero=!!pvZero;st.estZero=!!estZero;st.estLv=elv;
   if(hadInf===0&&st.inf>0)infGrow=0;
   if(changed){seed();syncBed()}
   const reduced=typeof matchMedia=="function"&&matchMedia("(prefers-reduced-motion:reduce)").matches;

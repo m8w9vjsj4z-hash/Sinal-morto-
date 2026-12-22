@@ -134,6 +134,10 @@ S.unica=`<path d="M5 18h31v8H23l-2 11h-9l3-11H5zM36 18h5v4h-5M24 3l2.500 5 5.500
 S.equip=S.kit;
 S.comp=S.engrenagem;
 S.fio=S.carretel;
+S.colete=`<path d="M14 7l5 4h10l5-4 6 7-4 5v22H12V19l-4-5z"/><path d="M16 20h16M16 27h16M16 34h16M24 11v30"/>`;
+S.capacete=`<path d="M8 28a16 16 0 0 1 32 0v4H8z"/><path d="M12 32l3 8h18l3-8M14 22h20"/>`;
+S.mochila=`<path d="M16 12a8 8 0 0 1 16 0"/><rect x="10" y="12" width="28" height="30" rx="5"/><rect x="15" y="24" width="18" height="12" rx="2"/><path d="M15 19h18M10 22H6v12h4M38 22h4v12h-4"/>`;
+S.vest=S.colete;
 S.outro=`<path d="M7 16l17-8 17 8v18l-17 8-17-8zM7 16l17 8 17-8M24 24v18"/>`;
 /* vazios: o mesmo desenho, tracejado (item vazio = contorno pontilhado) */
 const dash=id=>`<g stroke-dasharray="3 2.500">${S[id]}</g>`;
@@ -167,7 +171,7 @@ const NOME={
  "lanterna":"lanterna","mapa":"mapa","bussola":"bussola","corda":"corda","fita adesiva":"fita","isqueiro":"isqueiro","fosforos":"fosforo","radio":"radio",
  "walkie-talkie":"walkie","pilhas":"pilhas","mascara de gas":"mascara","binoculo":"binoculo","canivete":"canivete","chave inglesa":"chaveinglesa",
  "serra":"serra","cadeado":"cadeado","chave":"chave","gazuas":"gazua","cobertor":"cobertor","barraca":"barraca","filtro de agua":"filtro",
- "galao de combustivel":"combustivel","documento":"documento","fotografia":"foto","diario":"diario"};
+ "galao de combustivel":"combustivel","documento":"documento","fotografia":"foto","diario":"diario","colete leve":"colete","colete tatico":"colete","capacete tatico":"capacete","mochila cargueira":"mochila"};
 /* nomes digitados à mão: procura palavras-chave */
 const KEY=[[/lanterna/,"lanterna"],[/mapa/,"mapa"],[/bussola/,"bussola"],[/corda|cabo de aco/,"corda"],[/fita/,"fita"],[/isqueiro/,"isqueiro"],[/fosforo/,"fosforo"],
  [/walkie/,"walkie"],[/radio/,"radio"],[/pilha/,"pilhas"],[/mascara/,"mascara"],[/binoculo|luneta/,"binoculo"],[/chave inglesa|alicate/,"chaveinglesa"],
@@ -176,7 +180,7 @@ const KEY=[[/lanterna/,"lanterna"],[/mapa/,"mapa"],[/bussola/,"bussola"],[/corda
  [/faca|punhal|canivete/,"faca"],[/facao/,"facao"],[/machado/,"machado"],[/martelo|marreta/,"marreta"],[/espada|katana|lamina/,"katana"],
  [/bala|municao|cartucho/,"bala"],[/bandagem|atadura/,"bandagem"],[/remedio|pilula|comprimido/,"comprimido"],[/seringa/,"seringa"],
  [/agua|garrafa/,"agua"],[/lata/,"lata"],[/documento|carta|nota/,"documento"],[/foto/,"foto"],[/diario|livro|caderno/,"diario"],[/bateria/,"bateria"],
- [/placa|circuito/,"circuito"],[/chip/,"chip"],[/engrenagem/,"engrenagem"],[/fio|cabo/,"carretel"]];
+ [/placa|circuito/,"circuito"],[/chip/,"chip"],[/engrenagem/,"engrenagem"],[/fio|cabo/,"carretel"],[/colete|jaqueta|armadura/,"colete"],[/capacete|elmo/,"capacete"],[/mochila|bolsa/,"mochila"]];
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 function of(n,c){const k=norm(n);if(NOME[k]&&S[NOME[k]])return NOME[k];
  if(c!="vazio"&&c!="unica"){const m=KEY.find(([r])=>r.test(k));if(m&&S[m[1]])return m[1]}
@@ -212,7 +216,34 @@ const T={
  fuga:`<path d="M5 4h8v16H5zM13 12h8M18 8l4 4-4 4"/>`,
  sinal:`<path d="M12 12v9M9 21h6M8 8a5 5 0 0 1 8 0M5 5a9 9 0 0 1 14 0"/><circle cx="12" cy="11" r="1.500"/>`,
  medico:`<circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/>`,
- gas:`<path d="M5 21V8l3-4h8l3 4v13zM5 12h14M12 15c-2 2-2 4 0 5 2-1 2-3 0-5z"/>`};
+ gas:`<path d="M5 21V8l3-4h8l3 4v13zM5 12h14M12 15c-2 2-2 4 0 5 2-1 2-3 0-5z"/>`,
+ sun:`<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>`,
+ moon:`<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>`,
+ lock:`<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>`,
+ unlock:`<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-1.8"/>`,
+ fire:`<path d="M12 3c2 4 6 6.5 6 11a6 6 0 1 1-12 0c0-3 2-5.5 3.5-7.5 0 2 1 3 2.5 3.5-1-2.5-.5-5 0-7z"/>`,
+ torch:`<path d="M7 6h10l-1.5-3h-7zM8 6h8v4l-2 2v9h-4v-9l-2-2z"/><path d="M12 15v.1"/>`,
+ bolt:`<path d="M13 2L4 14h7l-1 8 10-12h-7z"/>`,
+ warn:`<path d="M12 3l9.5 17h-19zM12 9v5M12 17v.1"/>`,
+ search:`<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>`,
+ ruler:`<path d="M3 17L17 3l4 4L7 21zM7.5 12.5l2 2M11 9l2 2M14.5 5.5l2 2"/>`,
+ fog:`<path d="M4 10h16M2 14h14M6 18h14M6 6h10"/>`,
+ fogcov:`<circle cx="12" cy="12" r="8"/><path d="M7 12h10M9 8h6M9 16h6"/>`,
+ walk:`<circle cx="12" cy="4.5" r="2"/><path d="M10 9l2-1 3 2 2 2M12 8l-1 5 3 3 1 5M11 13l-3 4-1 4"/>`,
+ car:`<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v3M17 16v3"/>`,
+ clock:`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`,
+ fs:`<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>`,
+ chest:`<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M3 12h18M9 12v3h6v-3M6 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2"/>`,
+ flag:`<path d="M5 21V4M5 4h13l-3 5 3 5H5"/>`,
+ vest:`<path d="M7 4l3 2h4l3-2 3 4-2 3v9H6v-9L4 8zM12 6v14"/>`,
+ scar:`<path d="M6 18L18 6M9 11l4 4M11 9l4 4"/>`,
+ drop:`<path d="M12 3c4 6 6 8 6 12a6 6 0 0 1-12 0c0-4 2-6 6-12z"/>`,
+ home:`<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>`,
+ star:`<path d="M12 3l2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8-5.4 2.8 1-6L3.3 9.4l6-.9z"/>`,
+ power:`<path d="M12 3v8M6.5 6.5a8 8 0 1 0 11 0"/>`,
+ check:`<path d="M4 12.5l5 5L20 7"/>`,
+ bio:`<circle cx="12" cy="12" r="2.5"/><path d="M12 9.5A4.5 4.5 0 1 1 8.1 14.3M14.2 13.3A4.5 4.5 0 1 1 9.8 13.3M9.8 10.7A4.5 4.5 0 1 1 15.9 14.3"/>`,
+};
 /* ---------- v32: emblemas avançados 64x64 das armas únicas ---------- */
 const U={
  tesla:{c:"#0d7fa8",cd:"#44d4ff",bg:"68,212,255",atr:"INT",code:"TS-04",svg:`<g class="u-bg"><polygon points="32,4 56,18 56,46 32,60 8,46 8,18" stroke-dasharray="3 2.5"/><circle cx="32" cy="32" r="22" opacity=".3"/><path d="M6 12h5M6 52h5M53 12h5M53 52h5"/></g><g transform="rotate(35 32 32)"><rect class="u-fill" x="27" y="10" width="10" height="44" rx="2"/><rect class="u-fill" x="23" y="13" width="18" height="17" rx="3"/><path class="u-main" d="M28 52V12a4 4 0 0 1 8 0v40zM26 52h12v4H26z"/><path class="u-main" d="M23 16h18M23 22h18M23 28h18"/><path class="u-det" d="M29 36h6M29 41h6M29 46h6M32 6v4"/><circle class="u-pulse" cx="32" cy="22" r="3.2"/></g><g class="u-spark"><path d="M16 14l6 4-4 5 7 3M48 16l-6 5 5 4-6 4M15 41l5-3-2-5M49 44l-6-3 3-5"/></g>`},

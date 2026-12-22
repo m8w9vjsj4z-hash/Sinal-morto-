@@ -3,7 +3,7 @@
 var SMCAT=(()=>{
 const CAT={
  alim:"Comida e água",vazio:"Vazios",arma:"Armas",branca:"Arma branca",muni:"Munição",unica:"Arma única",
- equip:"Equipamento",ferr:"Ferramentas",comp:"Componentes",fio:"Fios",outro:"Outros"};
+ vest:"Vestimenta",equip:"Equipamento",ferr:"Ferramentas",comp:"Componentes",fio:"Fios",outro:"Outros"};
 const P={akira:"Akira",leo:"Léo",parke:"Parke",ash:"Ash",paulo:"Paulo"};
 
 /* Ficha inicial de cada personagem.
@@ -82,6 +82,10 @@ const T=[
 ["Kit médico","equip",2,0,0,400,"Estojo médico vazio"],
 ["Antisséptico","equip",1,0,0,200,"Frasco vazio de antisséptico"],
 ["Adrenalina","equip",1,0,0,500,"Seringa usada"],
+["Colete leve","vest",3,0,0,1200,"","Proteção balística leve (slot: Colete)."],
+["Colete tático","vest",5,0,0,3200,"","Proteção balística reforçada (slot: Colete)."],
+["Capacete tático","vest",2,0,0,1400,"","Proteção de cabeça (slot: Cabeça)."],
+["Mochila cargueira","vest",0,0,0,2200,"","Quando vestida, adiciona +6 slots à capacidade da mochila."],
 ["Placa-mãe","comp",1,0,0,1500],["Circuito","comp",1,0,0,800],["Chip de controle","comp",1,0,0,1200],
 ["Sensor","comp",1,0,0,900],["Capacitor","comp",1,0,0,400],["Bobina","comp",1,0,0,600],
 ["Bateria","comp",1,0,0,700],["Núcleo de energia","comp",2,0,0,2500],["Engrenagem","comp",1,0,0,300],

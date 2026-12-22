@@ -10,10 +10,12 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
-const R0=()=>({on:false,vis:{},at:null,zones:[],base:45,st:[],ping:0,burst:0,useBat:true});
+const R0=()=>({on:false,vis:{},at:null,zones:[],base:45,st:[],ping:0,burst:0,useBat:true,priv:null});
 
 let C=null,R=R0(),mode="pin",zs=null,zmv=false,zlv=60,zr=12,ts=null,tr=28;
-let SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:""};
+let SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:"",to:""};
+let PM={to:"akira",from:"FREQUÊNCIA PRIVADA",tx:""};
+let lastPrivId=null,activePriv=null;
 let lastOn=null,lastPing=null,lastBurst=null,open=false,ti=null,bti=null,mti=null,AC=null,A=null,tm=null;
 let loadedFor=null,tapesOpen=false,rxNotice="",rxNoticeT=null,recFlash=0;
 const S={c:0,f:0,v:40,pw:true,sq:false,bat:100,mem:[null,null,null],rec:[]};
@@ -68,8 +70,10 @@ function stClarity(s,now=Date.now()){
 function best(f,now=Date.now()){
  const burst=burstActive(now),I=burst?100:interf();
  let s=null,tq=0,df=1,ef=1;
+ const me_=C?C.me():null,isM=C?C.master():false;
  for(const x of R.st){
   if(!stAlive(x,now))continue;
+  if(x.to&&!isM&&x.to!==me_)continue;
   const d=distFactor(x);if(d<=0)continue;
   const e=expFactor(x,now),q=Math.exp(-Math.pow((f-x.f)/.12,2)),eff=q*d*e;
   if(eff>tq){tq=eff;s=x;df=d;ef=e}
@@ -160,7 +164,7 @@ const scale=()=>{let h="";for(let f=88;f<=108.01;f+=.5){const p=(f-FMIN)/(FMAX-F
 const mt=[-52,-26,0,26,52].map(a=>{const s=Math.sin(a*Math.PI/180),c=Math.cos(a*Math.PI/180);return `<line x1="${60+46*s}" y1="${64-46*c}" x2="${60+53*s}" y2="${64-53*c}"/>`}).join("");
 const knob=(id,k,lbl,cls)=>`<div class="kb ${cls}"><div class="kn" id="${id}" tabindex="0" role="slider" aria-label="${lbl}" aria-valuemin="-150" aria-valuemax="150"><i></i></div><small>${lbl}</small></div>`;
 const DEV=()=>`<div class="rxo" id="rx" role="dialog" aria-label="Rádio"><div class="rxd">
-<div class="rxh"><b>R-47</b><span>FM</span><div class="rxbat" id="rxbat" hidden><span class="rxbw"><i id="rxbf"></i></span><em id="rxbt">100%</em><button type="button" class="rxchg" id="rxchg" data-rx="chg" title="Trocar pilhas da mochila">⚡</button></div><button class="rxx" data-rx="close" aria-label="Fechar rádio">✕</button></div>
+<div class="rxh"><b>R-47</b><span>FM</span><div class="rxbat" id="rxbat" hidden><span class="rxbw"><i id="rxbf"></i></span><em id="rxbt">100%</em><button type="button" class="rxchg" id="rxchg" data-rx="chg" title="Trocar pilhas da mochila"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-bolt"/></svg></button></div><button class="rxx" data-rx="close" aria-label="Fechar rádio">×</button></div>
 <div class="rxw"><div class="rxs">${scale()}<u id="rxn"></u></div><span class="rxg"></span></div>
 <div class="rxbar">
  <div class="rxfr"><button type="button" data-rx="f-" aria-label="Diminuir 0,1 MHz">−</button><output id="rxdf">87.5</output><button type="button" data-rx="f+" aria-label="Aumentar 0,1 MHz">+</button></div>
@@ -176,7 +180,7 @@ const DEV=()=>`<div class="rxo" id="rx" role="dialog" aria-label="Rádio"><div c
  <button type="button" id="rxsq" data-rx="sq" aria-pressed="false">SQL</button>
 </div>
 <div class="rxtapes" id="rxtapes" hidden></div>
-<div class="rxk">${knob("k1","c","SINTONIA","")}${knob("k2","f","AJUSTE FINO","s")}${knob("k3","v","VOLUME","s")}<button class="rxp" id="rxp" data-rx="pw" aria-label="Liga/desliga" aria-pressed="true">⏻</button></div>
+<div class="rxk">${knob("k1","c","SINTONIA","")}${knob("k2","f","AJUSTE FINO","s")}${knob("k3","v","VOLUME","s")}<button class="rxp" id="rxp" data-rx="pw" aria-label="Liga/desliga" aria-pressed="true"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-power"/></svg></button></div>
 <div class="rxsp"></div></div></div>`;
 
 function rotKnob(id,key){
@@ -270,12 +274,15 @@ function tick(){
  let hdr="",body="";
  if(rxNotice){
   hdr="● R-47";body=rxNotice;
+ }else if(activePriv&&on){
+  hdr="PRIVADO · "+(activePriv.from||"FREQUÊNCIA OCULTA").toUpperCase();
+  body=activePriv.tx+"\n\n[Toque em ● REC para guardar ou SQL para voltar ao dial]";
  }else if(dead){
-  hdr="⚡ SEM BATERIA";body="Troque as pilhas no botão ⚡ acima (usa Pilhas ou Bateria da mochila).";
+  hdr="SEM BATERIA";body="Troque as pilhas no botão de carga acima (usa Pilhas ou Bateria da mochila).";
  }else if(!S.pw){
   hdr="APAGADO";body="";
  }else if(r.burst){
-  hdr="⚡ INTERFERÊNCIA SEVERA";body=mask(JUNK,0,sd);
+  hdr="INTERFERÊNCIA SEVERA";body=mask(JUNK,0,sd);
  }else if(sqMute){
   hdr="— SQUELCH · AGUARDANDO SINAL —";body="";
  }else if(hit){
@@ -315,15 +322,22 @@ function openRx(){if(open||!C)return;open=true;tapesOpen=false;rxNotice="";
 function closeRx(){open=false;clearInterval(ti);clearInterval(bti);clearInterval(tm);tm=null;saveLocal();document.getElementById("rx")?.remove();try{AC&&AC.suspend()}catch(_){}}
 
 /* ---------- sincronização ---------- */
-const vis=()=>C&&(C.master()||(C.me()&&R.on&&R.vis[C.me()]!==false));
+const vis=()=>C&&(C.master()||(C.me()&&((R.on&&R.vis[C.me()]!==false)||activePriv)));
 function sync(){if(!C)return;let b=document.getElementById("rxb");const v=!!vis();
  if(v&&!b){b=document.createElement("button");b.id="rxb";b.className="rxb";b.setAttribute("aria-label","Abrir rádio");
-  b.innerHTML='<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-radio"/></svg><span>RÁDIO</span>';b.onclick=openRx;document.body.appendChild(b)}
+  b.innerHTML='<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-radio"/></svg><span>RÁDIO</span>';b.onclick=openRx;(document.getElementById("dock")||document.body).appendChild(b)}
  if(b)b.hidden=!v;if(!v&&open)closeRx()}
 function got(s){R={...R0(),...(s&&s.exists?s.data():{})};
  const pg=R.ping&&R.ping!==lastPing,go=lastOn===false&&R.on;
  const br=R.burst&&R.burst!==lastBurst&&Date.now()-R.burst<8000;
- if(lastOn!==null&&C.me()&&!C.master()&&(go||pg)){sync();if(vis()){document.getElementById("rxb")?.classList.add("blink");chime();navigator.vibrate?.([80,60,80]);openRx()}}
+ const pv=R.priv,pvNew=pv&&pv.id&&pv.id!==lastPrivId&&Date.now()-(pv.at||0)<45000;
+ if(pv&&pv.id)lastPrivId=pv.id;
+ if(pvNew&&C.me()&&!C.master()&&pv.to===C.me()){
+  activePriv=pv;sync();
+  document.getElementById("rxb")?.classList.add("blink");
+  chime();navigator.vibrate?.([80,50,80,50,120]);
+  if(!open)openRx();else tick();
+ }else if(lastOn!==null&&C.me()&&!C.master()&&(go||pg)){sync();if(vis()){document.getElementById("rxb")?.classList.add("blink");chime();navigator.vibrate?.([80,60,80]);openRx()}}
  else if(lastBurst!==null&&br&&C.me()&&!C.master()&&vis()){
   if(!open){document.getElementById("rxb")?.classList.add("blink");burstSound()}
   navigator.vibrate?.([110,40,110]);
@@ -340,7 +354,7 @@ function updateMasterTimers(){
   if(!el)continue;
   if(!s.exp){el.textContent="";continue}
   const rem=s.exp-now;
-  el.textContent=rem>0?"⏱ "+fmtRem(rem):"Expirada";
+  el.textContent=rem>0?"TEMP "+fmtRem(rem):"Expirada";
   el.className=rem>0?"tag":"tag rx-exp";
  }
 }
@@ -402,21 +416,30 @@ function panel(){const P=C.P,now=Date.now(),batOn=R.useBat!==false;
  <div class="chips">${[["Céu limpo",20],["Chuva",55],["Tempestade",85],["Apagão",100]].map(([l,v])=>`<button data-rx="cli" data-id="${v}" class="${R.base==v?"on":""}">${l} ${v}%</button>`).join("")}</div>
  <label class="dim">Padrão fora das zonas: <b id="rxbv">${R.base}%</b></label><input type="range" min="0" max="100" step="5" value="${R.base}" data-rxi="base">
  <p class="dim">${R.at?`No ponto do grupo agora: ${Math.round(interf())}%.`:"Coloque o grupo na aba Mapa → Grupo."} Crie zonas em Mapa → Zona e torres em Mapa → Torre.</p></div>
- <div class="card"><div class="lab">Estações</div>${R.st.map(s=>{const rem=s.exp?s.exp-now:0;return `<div class="cod"><div class="g"><b>${s.f.toFixed(1)}</b> ${E(s.n)} ${s.morse?'<span class="tag">MORSE</span>':""}${s.loop?'<span class="tag">LOOP</span>':""}${s.x!=null?'<span class="tag">TORRE</span>':""}${s.exp?`<span id="rxtm-${E(s.id)}" class="tag${rem<=0?" rx-exp":""}">${rem>0?"⏱ "+fmtRem(rem):"Expirada"}</span>`:""}<br>${clarityBadge(s,now)}<br><span class="dim">${E(s.tx.slice(0,60))}${s.tx.length>60?"…":""}</span></div><div class="col"><button data-rx="son" data-id="${E(s.id)}" class="${stAlive(s,now)?"p":""}">${stAlive(s,now)?"No ar":"Fora"}</button>${s.dur||s.exp?`<button data-rx="sadd" data-id="${E(s.id)}">+1 min</button>`:""}<button data-rx="sedit" data-id="${E(s.id)}">Editar</button><button data-rx="sdel" data-id="${E(s.id)}">Apagar</button></div></div>`}).join("")||`<p class="dim">Nenhuma estação ainda.</p>`}
+ <div class="card"><div class="lab">Mensagem secreta no R-47</div>
+ <p class="dim">Abre o rádio só para o sobrevivente escolhido com uma transmissão privada na tela verde.</p>
+ <div class="chips">${Object.keys(P).map(k=>`<button data-rx="pmto" data-id="${k}" class="${PM.to==k?"on":""}">${E(P[k])}</button>`).join("")}</div>
+ <input data-rxpm="from" maxlength="36" placeholder="Origem (ex.: FREQUÊNCIA OCULTA, VOZ CONHECIDA)" value="${E(PM.from)}">
+ <textarea data-rxpm="tx" rows="3" maxlength="360" placeholder="Mensagem secreta que só ele vai receber no rádio…">${E(PM.tx)}</textarea>
+ <button class="p" data-rx="pmsend" style="width:100%">Enviar no rádio de ${E(P[PM.to]||"")}</button></div>
+ <div class="card"><div class="lab">Estações</div>${R.st.map(s=>{const rem=s.exp?s.exp-now:0;return `<div class="cod"><div class="g"><b>${s.f.toFixed(1)}</b> ${E(s.n)} ${s.to?`<span class="tag sec-tag">PRIVADO: ${E(P[s.to]||s.to)}</span>`:""}${s.morse?'<span class="tag">MORSE</span>':""}${s.loop?'<span class="tag">LOOP</span>':""}${s.x!=null?'<span class="tag">TORRE</span>':""}${s.exp?`<span id="rxtm-${E(s.id)}" class="tag${rem<=0?" rx-exp":""}">${rem>0?"TEMP "+fmtRem(rem):"Expirada"}</span>`:""}<br>${clarityBadge(s,now)}<br><span class="dim">${E(s.tx.slice(0,60))}${s.tx.length>60?"…":""}</span></div><div class="col"><button data-rx="son" data-id="${E(s.id)}" class="${stAlive(s,now)?"p":""}">${stAlive(s,now)?"No ar":"Fora"}</button>${s.dur||s.exp?`<button data-rx="sadd" data-id="${E(s.id)}">+1 min</button>`:""}<button data-rx="sedit" data-id="${E(s.id)}">Editar</button><button data-rx="sdel" data-id="${E(s.id)}">Apagar</button></div></div>`}).join("")||`<p class="dim">Nenhuma estação ainda.</p>`}
  <div class="lab" style="margin-top:10px">${SF.id?"Editar estação":"Nova estação"}</div>
  <div class="row"><input data-rxf="f" inputmode="decimal" placeholder="Freq. (94,5)" value="${E(SF.f)}"><input data-rxf="n" maxlength="30" placeholder="Nome" value="${E(SF.n)}"></div>
  <textarea data-rxf="tx" rows="4" maxlength="500" placeholder="Texto da transmissão (ex.: CONECTADO, ou várias linhas para fita em loop)">${E(SF.tx)}</textarea>
  <div class="row"><label class="chk g"><input type="checkbox" data-rxc="morse" ${SF.morse?"checked":""}> Código Morse</label><label class="chk g"><input type="checkbox" data-rxc="loop" ${SF.loop?"checked":""}> Fita em loop</label></div>
- <select data-rxf="dur" aria-label="Duração do sinal">${[["","Sinal permanente"],["30","Temporário: 30 segundos"],["60","Temporário: 1 minuto"],["120","Temporário: 2 minutos"],["300","Temporário: 5 minutos"],["600","Temporário: 10 minutos"]].map(([v,l])=>`<option value="${v}" ${String(SF.dur||"")==v?"selected":""}>${l}</option>`).join("")}</select>
+ <div class="row">
+  <select data-rxf="to" aria-label="Quem pode sintonizar">${[["","Todos os jogadores"],...Object.entries(P).map(([k,v])=>[k,"Privado: "+v])].map(([v,l])=>`<option value="${v}" ${(SF.to||"")==v?"selected":""}>${E(l)}</option>`).join("")}</select>
+  <select data-rxf="dur" aria-label="Duração do sinal">${[["","Permanente"],["30","30 seg"],["60","1 min"],["120","2 min"],["300","5 min"],["600","10 min"]].map(([v,l])=>`<option value="${v}" ${String(SF.dur||"")==v?"selected":""}>${l}</option>`).join("")}</select>
+ </div>
  <button class="p" data-rx="ssave" style="width:100%;margin-top:6px">${SF.id?"Salvar estação":"Adicionar estação"}</button>${SF.id?`<button data-rx="sno" style="width:100%;margin-top:6px">Cancelar edição</button>`:""}</div>`}
 
 /* ---------- eventos ---------- */
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-rx]");if(!b||!C)return;e.stopPropagation();
  const a=b.dataset.rx,id=b.dataset.id,ae=document.activeElement;if(ae&&/INPUT|TEXTAREA/.test(ae.tagName))ae.blur();
  if(a=="close")return closeRx();
- if(a=="pw"){if(batDead()){flashNotice("Sem bateria. Toque no ⚡ para trocar pilhas.");return}S.pw=!S.pw;audioOn();beep(S.pw?520:320,.05,.07);return tick()}
- if(a=="sq"){S.sq=!S.sq;audioOn();beep(S.sq?700:440,.04,.06);saveLocal();return tick()}
- if(a=="f-"||a=="f+"){audioOn();setFreq(Math.round(F()*10)/10+(a=="f+"?.1:-.1));beep(520,.025,.04);return}
+ if(a=="pw"){if(batDead()){flashNotice("Sem bateria. Toque no botão de carga para trocar pilhas.");return}S.pw=!S.pw;audioOn();beep(S.pw?520:320,.05,.07);return tick()}
+ if(a=="sq"){if(activePriv){activePriv=null;beep(520,.04,.06);return tick()}S.sq=!S.sq;audioOn();beep(S.sq?700:440,.04,.06);saveLocal();return tick()}
+ if(a=="f-"||a=="f+"){activePriv=null;audioOn();setFreq(Math.round(F()*10)/10+(a=="f+"?.1:-.1));beep(520,.025,.04);return}
  if(a=="rec"){
   if(!S.pw||batDead()){flashNotice("Ligue o rádio para gravar.");return}
   const hdr=document.getElementById("rxts")?.textContent||"—",txt=document.getElementById("rxtx")?.textContent||"";
@@ -459,8 +482,10 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
   s.on=true;const base=Math.max(Date.now(),s.exp||0);s.exp=base+60000;if(!s.dur)s.dur=60;
  });
  else if(a=="sdel")save(r=>{r.st=r.st.filter(x=>x.id!=id);if(ts==id)ts=null});
- else if(a=="sedit"){const s=R.st.find(x=>x.id==id);if(s){SF={id,f:String(s.f).replace(".",","),n:s.n,tx:s.tx,morse:!!s.morse,loop:!!s.loop,dur:s.dur?String(s.dur):""};C.draw()}}
- else if(a=="sno"){SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:""};C.draw()}
+ else if(a=="pmto"){PM.to=id;C.draw()}
+ else if(a=="pmsend"){const tx=PM.tx.trim();if(!tx){C.say("Escreva a mensagem secreta.");return}const pv={id:uid(),to:PM.to,from:(PM.from||"FREQUÊNCIA OCULTA").trim(),tx,at:Date.now()};lastPrivId=pv.id;save(r=>{r.priv=pv});PM.tx="";C.say("Mensagem secreta enviada no rádio de "+C.P[PM.to]+"!",3500)}
+ else if(a=="sedit"){const s=R.st.find(x=>x.id==id);if(s){SF={id,f:String(s.f).replace(".",","),n:s.n,tx:s.tx,morse:!!s.morse,loop:!!s.loop,dur:s.dur?String(s.dur):"",to:s.to||""};C.draw()}}
+ else if(a=="sno"){SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:"",to:""};C.draw()}
  else if(a=="ssave"){const n=SF.n.trim(),tx=SF.tx.trim(),f=Math.round(clamp(parseFloat(String(SF.f).replace(",","."))||0,FMIN,FMAX)*10)/10;
   if(!SF.f.trim()||!n||!tx){C.say("Preencha frequência, nome e texto.");return}
   const dur=parseInt(SF.dur)||0,exp=dur?Date.now()+dur*1000:0;
@@ -468,19 +493,20 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
   save(r=>{
    if(eid){
     const s=r.st.find(x=>x.id==eid);
-    if(s){Object.assign(s,{f,n,tx,morse:!!SF.morse,loop:!!SF.loop});
+    if(s){Object.assign(s,{f,n,tx,morse:!!SF.morse,loop:!!SF.loop,to:SF.to||""});
      if(dur){s.dur=dur;s.exp=exp}else{delete s.dur;delete s.exp}}
    }else{
-    const st={id:uid(),f,n,tx,on:true,morse:!!SF.morse,loop:!!SF.loop};
+    const st={id:uid(),f,n,tx,on:true,morse:!!SF.morse,loop:!!SF.loop,to:SF.to||""};
     if(dur){st.dur=dur;st.exp=exp}
     r.st.push(st);
    }
   });
-  SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:""};C.draw()}
+  SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:"",to:""};C.draw()}
 },true);
 
 document.addEventListener("input",e=>{const t=e.target,D=t.dataset||{};if(!C)return;
  if(D.rxf){SF[D.rxf]=t.value;return}
+ if(D.rxpm){PM[D.rxpm]=t.value;return}
  const set=(i,v)=>{const x=document.getElementById(i);if(x)x.textContent=v};
  if(D.rxi=="base"){R.base=+t.value;set("rxbv",R.base+"%")}
  else if(D.rxi=="tr"){
@@ -497,4 +523,4 @@ document.addEventListener("change",e=>{const t=e.target,D=t.dataset||{};if(!C)re
  if(D.rxi&&C.master())save(()=>{})});
 document.addEventListener("keydown",e=>{if(e.key=="Escape"&&open)closeRx()});
 
-return{init,sync,tools,layer,panel,mapClick,getData:()=>JSON.parse(JSON.stringify(R)),setData:d=>save(r=>{Object.assign(r,R0(),d||{})})}})();
+return{init,sync,tools,layer,panel,mapClick,getGroupAt:()=>R.at?{...R.at}:null,setGroupAt:(x,y)=>save(r=>{r.at=(x==null||y==null)?null:{x,y}}),getData:()=>JSON.parse(JSON.stringify(R)),setData:d=>save(r=>{Object.assign(r,R0(),d||{})})}})();

@@ -84,7 +84,7 @@ function showRestCut(r){
  const estM=dMe?C.maxOf(dMe,me,"estMax"):0,csMe=dMe?C.condsOf(dMe).map(C.condBase):[];
  const nightmare=!amb&&!onWatch&&dMe&&(csMe.includes("infectado")||csMe.includes("panico")||(estM>0&&(dMe.est??estM)/estM<.35));
  const cls=amb?"daycut ambushcut":onWatch?"daycut watchcut":nightmare?"daycut dreamcut":"daycut restcut";
- const head=amb?"⚠ SONO INTERROMPIDO":onWatch?"TURNO DE VIGÍLIA":onHalf?"MEIO TURNO · REVEZAMENTO":nightmare?"SONO PERTURBADO":"ACAMPAMENTO · "+qLab.toUpperCase()+(r.fire?" · 🔥 FOGUEIRA":"");
+ const head=amb?"SONO INTERROMPIDO":onWatch?"TURNO DE VIGÍLIA":onHalf?"MEIO TURNO · REVEZAMENTO":nightmare?"SONO PERTURBADO":"ACAMPAMENTO · "+qLab.toUpperCase()+(r.fire?" · FOGUEIRA":"");
  const bigTxt=amb?"PERIGO NA MADRUGADA":"+"+r.h+" HORAS";
  const sub=amb?(onWatch||onHalf?"Você estava acordado quando o barulho estourou lá fora!":"Você acordou no susto! Algo se aproximou do acampamento."):
   onWatch?pickOne(WATCH_LINES):onHalf?"Você dividiu a vigília e conseguiu dormir metade do turno.":
@@ -137,7 +137,7 @@ function playLiveEvent(ev){
  }else if(ev.type=="siren"){
   o.className="lev lev-siren";
   const ttl=(ev.title||"PERIGO IMINENTE").toUpperCase(),sub=ev.text||"Movimento hostil detectado nas proximidades.";
-  o.innerHTML=`<div class="lev-box siren-box"><small>⚠ ALERTA TÁTICO</small><b>${E(ttl)}</b><p>${E(sub)}</p></div>`;
+  o.innerHTML=`<div class="lev-box siren-box"><small>ALERTA TÁTICO</small><b>${E(ttl)}</b><p>${E(sub)}</p></div>`;
   document.body.appendChild(o);
   SMFX.playSiren();SMFX.flashRed(1);tremor();navigator.vibrate?.([120,60,120,60,180]);
   setTimeout(()=>{if(o.isConnected)SMFX.flashRed(.85)},1400);
