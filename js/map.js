@@ -7,7 +7,7 @@
    - Clima e hora refletidos no mapa + Modo Tela Cheia + Ocultar nomes no zoom afastado + Esconder saqueados
    - Suporte a múltiplas camadas de mapa (Cidade / Interiores — pronto para o Mestre adicionar) */
 var SMMAP=(()=>{
-const AR=1672/941,DEF_KM=28;
+const AR=1672/941,DEF_KM=SMV.DEF.largura;
 const COR=["#c0392b","#e08a1e","#2e7d32","#1565c0","#6a1b9a","#222222"];
 const PST={ativo:"Ativo",limpo:"Saqueado",perigo:"Perigoso"};
 const ZKINDS={
@@ -73,15 +73,16 @@ const SCAV_POOLS={
  ]}
 };
 
-let C=null,pins={},curMap="cidade",fil="",mapSearch="",zoom=1.8,mp=null;
-let hideDone=false,forceLabels=null,fullScr=false;
+const isPC=()=>matchMedia("(min-width:1000px)").matches;
+let C=null,pins={},curMap="cidade",fil="",mapSearch="",zoom=isPC()?1:1.8,mp=null,vgF={};
+let preview=false,hideDone=false,forceLabels=null,fullScr=false;
 let mf={n:"",d:"",c:COR[0],i:"ponto",st:"ativo",hid:false};
 /* modo de edição do mapa para o Mestre: pin | fog_rev | fog_cov | tzone | route */
 let mTool="pin",fogR=12;
 let tzSel=null,tzMove=false,tzKind="horda",tzR=14,tzLab="",tzHid=false;
 let rulePts=[],rtName="",rtCol="#ffd76a";
 /* formulário de Vasculhar local (INT) dentro do marcador */
-let scItem="",scQty="1",scDc="15",scTo="",scWho="akira",scVal="",scBusy=false;
+let scItem="",scQty="1",scDc="11",scTo="",scWho="akira",scVal="",scBusy=false;
 /* formulário de nova camada de mapa (só Mestre) */
 let layF={name:"",img:"",scale:"0.2",hid:true};
 
@@ -91,7 +92,7 @@ const tmpl=n=>SMCAT.T.find(x=>x[0]==n);
 /* ---------- camadas de mapa (Cidade + Interiores) ---------- */
 function mapsOf(o){
  const g=o||(C?C.grp():{});
- const baseScale=typeof g?.mapScaleKm==="number"&&g.mapScaleKm>0?g.mapScaleKm:DEF_KM;
+ const baseScale=SMV.cfg(g).largura;
  const city={id:"cidade",name:"Cidade",img:"img/mapa.webp",scaleKm:baseScale,hid:false,base:true};
  const extra=Array.isArray(g?.maps)?g.maps:[];
  return [city,...extra.filter(m=>m&&m.id&&m.id!="cidade")];
@@ -127,6 +128,16 @@ function isPointRevealed(mapId,x,y,o){
  return rev;
 }
 
+function addStroke(list,s){
+ return [...list.filter(o=>Math.hypot((o.x-s.x)*AR,o.y-s.y)+o.r/100>s.r/100),s];
+}
+/* o que o grupo explorou fica revelado para sempre */
+function explore(x,y){
+ const f=fogOf("cidade");
+ if(!f.on)return;
+ C.saveG(o=>{const p=fogOf("cidade",o);return{...o,mapFog:{...(o.mapFog||{}),cidade:{...p,strokes:addStroke(p.strokes,{id:C.uid(),x,y,r:8,m:"rev"})}}}});
+}
+
 /* ---------- zonas táticas e rotas salvas (por mapa) ---------- */
 function zonesOf(mapId,o){
  const g=o||(C?C.grp():{});
@@ -146,19 +157,18 @@ function pathStats(pts,scaleKm){
  if(!pts||pts.length<2)return null;
  let km=0;
  for(let i=1;i<pts.length;i++)km+=segDistKm(pts[i-1],pts[i],scaleKm);
- const storm=C&&C.grp()?.clima=="tempestade";
+ const grp=C?C.grp():{},storm=grp.clima=="tempestade",cfg=SMV.cfg(grp);
  const wxMul=storm?1.35:1;
- /* velocidade realista em apocalipse (ruas bloqueadas, cautela): 3.8 km/h a pé · 22 km/h veículo */
- const walkHrs=km/3.8*wxMul,carHrs=km/22*wxMul;
- const walkMin=Math.max(1,Math.round(walkHrs*60));
- const carMin=Math.max(1,Math.round(carHrs*60));
- const fmtMin=m=>m>=60?`${Math.floor(m/60)}h ${String(m%60).padStart(2,"0")}m`:`${m} min`;
+ const v=SMV.ativo(grp),vi=SMV.veic(v||{});
+ const walk=SMV.trajeto(km/cfg.pe*wxMul,cfg.hPe);
+ const gm=typeof SMGAR!="undefined"?SMGAR.estrada():null;
+ const car=SMV.trajeto(km/((vi.tipo=="moto"?cfg.moto:cfg.carro)*(gm?gm.pot:1))*wxMul,cfg.hDir);
  const kmTxt=km<1?`${Math.round(km*1000)} m`:`${km.toFixed(1).replace(".",",")} km`;
+ const litros=km/(vi.kml*(gm?gm.conf:1));
  return{
-  km,kmTxt,
-  walkTxt:fmtMin(walkMin),carTxt:fmtMin(carMin),
-  walkH:Math.max(1,Math.round(walkHrs)),
-  carH:carMin>=25?Math.max(1,Math.round(carHrs)):0,storm
+  km,kmTxt,storm,litros,litrosTxt:SMV.num(litros)+" L",
+  veiculo:v?vi.l:"Veículo",
+  walk,car,walkTxt:walk.txt,carTxt:car.txt
  };
 }
 
@@ -175,11 +185,11 @@ function center(p){
 }
 function applyZoom(nz){
  const bx=document.querySelector("#mapbox"),mpEl=bx&&bx.querySelector(".map");
- nz=C.clamp(nz,1,5.5);
+ nz=C.clamp(nz,1,8);
  if(bx&&mpEl&&Math.abs(nz-zoom)>.01){
   const cx=(bx.scrollLeft+bx.clientWidth/2)/Math.max(1,bx.scrollWidth);
   const cy=(bx.scrollTop+bx.clientHeight/2)/Math.max(1,bx.scrollHeight);
-  zoom=nz;mpEl.style.width=(zoom*100)+"%";
+  zoom=nz;mpEl.style.width=(zoom*100)+"%";mpEl.style.setProperty("--z",zoom);
   mpEl.classList.toggle("map-compact",forceLabels===null?zoom<=1.55:!forceLabels);
   bx.scrollLeft=Math.max(0,cx*bx.scrollWidth-bx.clientWidth/2);
   bx.scrollTop=Math.max(0,cy*bx.scrollHeight-bx.clientHeight/2);
@@ -192,7 +202,7 @@ function applyZoom(nz){
 /* ---------- vasculhar ativo (para badge/banner na Mochila do jogador) ---------- */
 function openScavPinsForPlayer(pid){
  if(!pid)return[];
- return Object.entries(pins).filter(([,p])=>!p.del&&!p.hid&&p.scavOn&&Array.isArray(p.scav)&&p.scav.some(x=>x.q>0&&(!x.to||x.to==pid)));
+ return Object.entries(pins).filter(([,p])=>!p.del&&!p.hid&&p.scavOn&&isPointRevealed(pinMapId(p),p.x,p.y)&&Array.isArray(p.scav)&&p.scav.some(x=>x.q>0&&(!x.to||x.to==pid)));
 }
 function openScavBanner(pid){
  if(!C||C.master()||!pid)return "";
@@ -216,9 +226,14 @@ function fogLayer(mapId,master){
  const shapes=f.strokes.map(s=>`<ellipse cx="${s.x*100}" cy="${s.y*100}" rx="${s.r/AR}" ry="${s.r}" fill="${s.m=="fog"?"white":"black"}"/>`).join("");
  const grpHole=at?`<ellipse cx="${at.x*100}" cy="${at.y*100}" rx="${7.5/AR}" ry="7.5" fill="black"/>`:"";
  const mid="fogm-"+mapId.replace(/[^a-z0-9]/gi,"");
- return `<svg class="mp-fog${master?" master":""}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-  <defs><mask id="${mid}"><rect x="0" y="0" width="100" height="100" fill="${baseFill}"/>${shapes}${grpHole}</mask></defs>
-  <rect x="0" y="0" width="100" height="100" fill="#090a0d" mask="url(#${mid})"/>
+ return `<svg class="mp-fog${master&&!preview?" master":""}${master&&preview?" preview":""}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+  <defs>
+   <filter id="${mid}-b" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation=".5 .9"/></filter>
+   <radialGradient id="${mid}-n"><stop offset="0" stop-color="#4a5058" stop-opacity=".55"/><stop offset="1" stop-color="#4a5058" stop-opacity="0"/></radialGradient>
+   <pattern id="${mid}-p" width="23" height="31" patternUnits="userSpaceOnUse"><ellipse cx="7" cy="9" rx="8" ry="10" fill="url(#${mid}-n)"/><ellipse cx="17" cy="22" rx="6" ry="9" fill="url(#${mid}-n)"/></pattern>
+   <mask id="${mid}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect x="-5" y="-5" width="110" height="110" fill="${baseFill}"/><g filter="url(#${mid}-b)">${shapes}${grpHole}</g></mask>
+  </defs>
+  <g mask="url(#${mid})"><rect width="100" height="100" fill="#14171b"/><rect width="100" height="100" fill="url(#${mid}-p)"/></g>
  </svg>`;
 }
 
@@ -271,7 +286,7 @@ function scavBlock(pinId,sp){
  }
 
  /* Visão do Mestre: gera, edita DTs, libera para mesa, ou aplica rolagem de cada jogador! */
- const models=C.allModels?C.allModels().slice(0,120):[];
+ const models=C.allModels?C.allModels():[];
  const rollSummary=Object.entries(rolls).map(([k,v])=>`<span class="tag">${E(P[k]||k)}: <b>${v.r}</b> <button type="button" data-mp="scavrst" data-id="${E(pinId)}|${k}" aria-label="Resetar">×</button></span>`).join(" ");
 
  return `<details class="m-list mp-scav-m" data-dk="mp-scav"><summary>Vasculhar local por INT (${items.length} itens · ${sp.scavOn?"ABERTO":"Fechado"})</summary>
@@ -285,7 +300,7 @@ function scavBlock(pinId,sp){
   <select data-sc="item" aria-label="Item para esconder"><option value="">Escolher item do catálogo…</option>${models.map(m=>`<option value="${E(m.id)}" ${scItem==m.id?"selected":""}>${E(m.n)} (${N(m.s)} sl)</option>`).join("")}</select>
   <div class="row">
    <input data-sc="qty" inputmode="numeric" placeholder="Qtd" value="${E(scQty)}">
-   <input data-sc="dc" inputmode="numeric" placeholder="DT (ex.: 15)" value="${E(scDc)}">
+   <input data-sc="dc" inputmode="numeric" placeholder="DT (ex.: 11)" value="${E(scDc)}">
    <select data-sc="to" aria-label="Quem pode achar">${[["","Qualquer um"],...Object.entries(P).map(([k,v])=>[k,"Só "+v])].map(([v,l])=>`<option value="${v}" ${scTo==v?"selected":""}>${E(l)}</option>`).join("")}</select>
   </div>
   <button class="p" data-mp="scavadd" data-id="${E(pinId)}" style="width:100%;margin-top:4px">Esconder neste local</button>
@@ -315,8 +330,9 @@ function masterToolsCard(mapObj){
   <div class="chips" style="margin-top:6px">
    ${[["pin","Marcar"],["fog_rev","Tirar névoa"],["fog_cov","Pôr névoa"],["tzone","Área tática"],["route","Rota"]].map(([k,l])=>`<button data-mp="tool" data-id="${k}" class="${mTool==k?"on":""}">${l}</button>`).join("")}
   </div>
+  ${f.on?`<button data-mp="preview" class="${preview?"p":""}" style="width:100%;margin-top:6px">${preview?"Voltar à visão do Mestre":"Ver como os jogadores veem"}</button><p class="dim" style="font-size:12px;margin:4px 0 0">${preview?"Assim o mapa aparece para a mesa.":"Para você a névoa é transparente. Para os jogadores ela cobre tudo."}</p>`:""}
   ${mTool=="fog_rev"||mTool=="fog_cov"?`<div class="mp-sub">
-   <div class="row"><button class="${f.on?"p":""} g" data-mp="fogtog">${f.on?"Névoa de Guerra: ATIVA":"Ativar Névoa de Guerra"}</button><button data-mp="fogundo" ${f.strokes.length?"":"disabled"}>Desfazer</button></div>
+   <div class="row"><button class="${f.on?"p":""} g" data-mp="fogtog">${f.on?"Névoa de exploração: ATIVA":"Ativar névoa de exploração"}</button><button data-mp="fogundo" ${f.strokes.length?"":"disabled"}>Desfazer</button></div>
    <label class="dim" style="display:block;margin-top:6px;font-size:12px">Raio do pincel: <b id="mp-fr">${fogR}%</b> · toque no mapa para ${mTool=="fog_rev"?"revelar":"cobrir com névoa"}</label>
    <input type="range" min="4" max="35" value="${fogR}" data-mpr="fogr">
    <div class="row"><button class="g" data-mp="fogall">Cobrir tudo</button><button class="g" data-mp="fogclr">Revelar tudo</button></div>
@@ -330,9 +346,9 @@ function masterToolsCard(mapObj){
    <label class="chk"><input type="checkbox" data-tzc="hid" ${(zCur?zCur.hid:tzHid)?"checked":""}> Área oculta (só o Mestre vê)</label>
    ${zCur?`<div class="row"><button data-mp="tzmv">${tzMove?"Toque no mapa":"Mover"}</button><button data-mp="tzdel">Apagar</button><button data-mp="tzno">Fechar</button></div>`:""}
   </div>`:""}
-  <details class="m-list" data-dk="mp-cfg" style="margin-top:6px"><summary>Escala do mapa (${scaleVal<1?Math.round(scaleVal*1000)+" m":scaleVal+" km"}) e Camadas (${allMaps.length})</summary>
-   <div class="lab" style="font-size:11px;margin-top:6px">Largura total deste mapa (km)</div>
-   <div class="chips">${[[0.2,"200 m (Interior)"],[15,"15 km"],[28,"28 km (Boston)"],[45,"45 km"],[80,"80 km"]].map(([v,l])=>`<button data-mp="scset" data-id="${v}" class="${Math.abs(scaleVal-v)<.05?"on":""}">${l}</button>`).join("")}</div>
+  <details class="m-list" data-dk="mp-cfg" style="margin-top:6px"><summary>Medidas do mapa e Camadas (${allMaps.length})</summary>
+   ${mapObj.id=="cidade"?measuresForm():`<div class="lab" style="font-size:11px;margin-top:6px">Largura total deste mapa (km)</div>
+   <div class="chips">${[[0.05,"50 m"],[0.2,"200 m"],[0.5,"500 m"],[1,"1 km"],[5,"5 km"]].map(([v,l])=>`<button data-mp="scset" data-id="${v}" class="${Math.abs(scaleVal-v)<.01?"on":""}">${l}</button>`).join("")}</div>`}
    <div class="lab" style="font-size:11px;margin-top:8px">Camadas de mapa (Cidade / Interiores)</div>
    ${allMaps.map(m=>`<div class="cod"><div class="g"><b>${E(m.name)}</b> ${m.id==curMap?'<span class="tag gold">ATIVO</span>':""}${m.hid?' <span class="tag sec-tag">SÓ MESTRE</span>':""}<br><span class="dim" style="font-size:11px">${E(m.img)} · ${m.scaleKm<1?Math.round(m.scaleKm*1000)+" m":m.scaleKm+" km"}</span></div>
     <button class="mini-b" data-mp="msel" data-id="${E(m.id)}">Abrir</button>
@@ -347,6 +363,25 @@ function masterToolsCard(mapObj){
    <button class="p" data-mp="maddlay" style="width:100%;margin-top:4px">Adicionar camada de mapa</button>
   </details>
  </div>`;
+}
+
+const VG=[["largura","Largura do mapa, ponta a ponta (km)"],["pe","A pé (km/h)"],["hPe","Horas andando por dia"],["carro","Carro (km/h)"],["moto","Moto (km/h)"],["hDir","Horas dirigindo por dia"],["galao","Litros em 1 galão"]];
+function crossing(){
+ const c=SMV.cfg(C.grp()),lo=SMV.trajeto(c.largura/c.pe,c.hPe),ns=SMV.trajeto(c.largura/AR/c.pe,c.hPe);
+ return{lo,ns,short:c.largura/AR/c.pe/c.hPe<5};
+}
+function measuresForm(){
+ const c=SMV.cfg(C.grp()),x=crossing();
+ return `<p style="margin:8px 0 4px;font-size:12.5px">De ponta a ponta a pé: <b>${x.lo.txt}</b> (oeste → leste) · <b>${x.ns.txt}</b> (norte → sul).</p>
+  ${x.short?`<p class="red" style="margin:0 0 4px;font-size:12px">Atenção: tem travessia com menos de 5 dias a pé.</p>`:""}
+  <div class="vg-grid">${VG.map(([k,l])=>`<label>${l}<input data-vg="${k}" inputmode="decimal" value="${C.E(vgF[k]??String(c[k]).replace(".",","))}"></label>`).join("")}</div>
+  <div class="row"><button class="p g" data-mp="vgsave">Salvar medidas</button><button data-mp="vgdef">Voltar ao padrão</button></div>`;
+}
+
+/* régua desenhada por cima da antiga, sempre na escala atual */
+function scaleBar(km){
+ const len=[200,100,50,25,20,10,5].find(n=>n/km<=.24)||5;
+ return `<div class="mp-scale" aria-hidden="true"><i style="width:${(len/km/.292*100).toFixed(2)}%"></i><span>${len} km</span></div>`;
 }
 
 function listHtml(visPins){
@@ -400,13 +435,13 @@ function view(){
   const travelBar=master&&mapId=="cidade"?`<div class="mp-travel">
    <div class="lab" style="font-size:11px;margin-bottom:4px">Viajar com o Grupo até ${E(sp.n)}</div>
    <div class="chips" style="padding-bottom:2px">
-    ${distFromGrp?`<button class="p" data-mp="trv" data-id="${E(mp.id)}|walk"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-walk"/></svg> A pé (+${distFromGrp.walkH}h · ${distFromGrp.kmTxt})</button>`:""}
-    ${distFromGrp?`<button data-mp="trv" data-id="${E(mp.id)}|car"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-car"/></svg> Veículo (${distFromGrp.carH?"+"+distFromGrp.carH+"h":"<1h"})</button>`:""}
+    ${distFromGrp?`<button class="p" data-mp="trv" data-id="${E(mp.id)}|walk"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-walk"/></svg> A pé (${distFromGrp.walkTxt} · ${distFromGrp.kmTxt})</button>`:""}
+    ${distFromGrp?`<button data-mp="trv" data-id="${E(mp.id)}|car"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-car"/></svg> ${distFromGrp.veiculo} (${distFromGrp.carTxt}${SMV.ativo(grp)?" · "+distFromGrp.litrosTxt:""})</button>`:""}
     <button data-mp="trv" data-id="${E(mp.id)}|0"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-map"/></svg> Só mover (0h)</button>
    </div></div>`:"";
   form=`<div class="card"><div class="row"><div class="lab g" style="color:${COR.includes(sp.c)?sp.c:COR[0]}">${E(sp.n)}</div>${sp.hid?'<span class="tag sec-tag">OCULTO</span>':""}<span class="tag${st=="perigo"?" red":""}">${E(PST[st]||"Ativo")}</span></div>
    ${sp.d?`<p style="margin:6px 0">${E(sp.d)}</p>`:""}
-   <p class="dim" style="margin:4px 0">Marcado por ${E(P[sp.by]||"Mestre")}${distFromGrp?` · A <b>${distFromGrp.kmTxt}</b> do grupo (A pé ${distFromGrp.walkTxt} · Veículo ${distFromGrp.carTxt}${distFromGrp.storm?" · Tempestade +35%":""})`:""}</p>
+   <p class="dim" style="margin:4px 0">Marcado por ${E(P[sp.by]||"Mestre")}${distFromGrp?` · A <b>${distFromGrp.kmTxt}</b> do grupo (A pé ${distFromGrp.walkTxt} · ${distFromGrp.veiculo} ${distFromGrp.carTxt}${distFromGrp.storm?" · Tempestade +35%":""})`:""}</p>
    ${travelBar}
    <div class="chips" style="margin-top:6px">
     ${mine(sp)?Object.entries(PST).map(([k,l])=>`<button data-mp="qst" data-id="${k}" class="${st==k?"on":""}">${l}</button>`).join(""):""}
@@ -421,7 +456,7 @@ function view(){
  const rStats=pathStats(rulePts,scaleKm);
  const rulerBar=rulerOn||rulePts.length>=2?`<div class="card mp-ruler-bar">
   <div class="row"><div class="g"><b>${rStats?`Rota (${rulePts.length} pts): ${rStats.kmTxt}`:"Rota multi-ponto ativa"}</b><br>
-  <span class="dim" style="font-size:12px">${rStats?`A pé: ~${rStats.walkTxt} · Veículo: ~${rStats.carTxt}${rStats.storm?" (Tempestade +35%)":""}`:"Toque em vários pontos no mapa (A → B → C…) para somar o trajeto."}</span></div>
+  <span class="dim" style="font-size:12px">${rStats?`A pé: ~${rStats.walkTxt} · ${rStats.veiculo}: ~${rStats.carTxt}${SMV.ativo(grp)?" ("+rStats.litrosTxt+")":""}${rStats.storm?" (Tempestade +35%)":""}`:"Toque em vários pontos no mapa (A → B → C…) para somar o trajeto."}</span></div>
   ${rulePts.length?`<button class="mini-b" data-mp="rundo">↶</button>`:""}<button class="mini-b" data-mp="rclr">Limpar</button></div>
   ${rStats?`<div class="row" style="margin-top:6px"><input class="g" data-rt="name" maxlength="36" placeholder="Nome da rota (ex.: Rota de fuga norte)" value="${E(rtName)}"><button class="p" data-mp="rtsave" style="width:auto">Salvar rota</button></div>`:""}
  </div>`:"";
@@ -449,13 +484,14 @@ function view(){
   ${fullScr?ctrlRow:""}
   <div id="mapbox"${nightGlow}>
    ${envBadge}
-   <div class="map${compactLabels?" map-compact":""}" data-mp="madd" style="width:${zoom*100}%">
+   <div class="map${compactLabels?" map-compact":""}${mTool!="pin"?" painting":""}" data-mp="madd" style="width:${zoom*100}%;--z:${zoom}">
     <img src="${E(mapObj.img)}" alt="${E(mapObj.name)}" loading="lazy" decoding="async">
     <div class="mp-atmo" aria-hidden="true"></div>
     ${routesLayer(mapId)}
     ${mapId=="cidade"?SMRX.layer(master):""}
     ${zonesLayer(mapId,master)}
     ${fogLayer(mapId,master)}
+    ${mapId=="cidade"?scaleBar(scaleKm):""}
     ${rulerDots}
     ${L.map(([k,p])=>{const st=p.st||"ativo";return `<button class="pin${p.i=="horda"?" horda":""}${p.hid?" pin-hid":""}${p.scavOn?" pin-scav":""}${st=="limpo"?" pin-limpo":""}${st=="perigo"?" pin-perigo":""}" data-mp="pin" data-id="${E(k)}" style="left:${p.x*100}%;top:${p.y*100}%;--c:${COR.includes(p.c)?p.c:COR[0]}"><i>${sym(p.i)}</i><span>${p.scavOn?"[V] ":st=="limpo"?"[OK] ":p.hid?"[H] ":""}${E(p.n)}</span></button>`}).join("")}
     ${mp&&!mp.id?`<b class="pin" style="left:${mp.x*100}%;top:${mp.y*100}%;--c:${mf.c}"><i>${sym(mf.i)}</i></b>`:""}
@@ -463,18 +499,24 @@ function view(){
   </div>
  </div>`;
 
- return `${layerBar}
-  ${master?masterToolsCard(mapObj):""}
-  ${mapId=="cidade"?SMRX.tools(master):""}
-  ${!fullScr?ctrlRow:""}
-  ${rulerBar}
-  <div class="chips">${[["","Tudo"],...Object.entries(SYM).map(([k,v])=>[k,v[0]])].map(([k,n])=>`<button data-mp="fil" data-id="${k}" class="${fil==k?"on":""}">${k?sym(k).replace("<svg ",'<svg class="sti" '):""}${n}</button>`).join("")}</div>
-  ${mapBox}
-  ${form}
-  ${savedRoutesCard}
-  <div class="card"><div class="lab">Locais marcados (${L.length})</div>
-  <input data-ms-map placeholder="Buscar local no mapa…" value="${E(mapSearch)}" autocomplete="off">
-  <div id="mp-list">${listHtml(L)}</div></div>`;
+ return `<div class="mp-page">
+  <div class="mp-main">
+   ${!fullScr?ctrlRow:""}
+   <div class="chips mp-fil">${[["","Tudo"],...Object.entries(SYM).map(([k,v])=>[k,v[0]])].map(([k,n])=>`<button data-mp="fil" data-id="${k}" class="${fil==k?"on":""}">${k?sym(k).replace("<svg ",'<svg class="sti" '):""}${n}</button>`).join("")}</div>
+   ${mapBox}
+  </div>
+  <div class="mp-side">
+   <div class="mp-top">${layerBar}
+   ${master?masterToolsCard(mapObj):""}
+   ${mapId=="cidade"?SMRX.tools(master):""}
+   ${rulerBar}</div>
+   <div class="mp-bottom">${form}
+   ${savedRoutesCard}
+   <div class="card"><div class="lab">Locais marcados (${L.length})</div>
+   <input data-ms-map placeholder="Buscar local no mapa…" value="${E(mapSearch)}" autocomplete="off">
+   <div id="mp-list">${listHtml(L)}</div></div></div>
+  </div>
+ </div>`;
 }
 
 /* Pinch-to-zoom por 2 dedos dentro de #mapbox */
@@ -498,6 +540,7 @@ document.addEventListener("input",e=>{
  if(!C)return;
  const D=e.target?.dataset||{};
  if(D.m!==undefined)mf[D.m]=e.target.value;
+ if(D.vg!==undefined)vgF[D.vg]=e.target.value;
  if(D.rt=="name")rtName=e.target.value;
  if(D.sc!==undefined){
   if(D.sc=="qty")scQty=e.target.value;
@@ -570,14 +613,22 @@ document.addEventListener("click",async e=>{
  }
 
  /* controles de visualização */
+ if(a=="vgsave"){
+  if(!master)return;
+  const next={...SMV.cfg(C.grp())};
+  for(const k in vgF)next[k]=SMV.pos(vgF[k],next[k]);
+  vgF={};C.saveG(o=>({...o,viagem:next}));C.say("Medidas salvas.",2500);return;
+ }
+ if(a=="vgdef"){if(!master||!C.sure("vgdef"))return;vgF={};C.saveG(o=>({...o,viagem:{...SMV.DEF}}));return}
  if(a=="zm"){if(!applyZoom(zoom+(+id)*.75))C.draw();return}
- if(a=="z1"){if(!applyZoom(1.2))C.draw();return}
- if(a=="fs"){fullScr=!fullScr;C.draw();return}
+ if(a=="z1"){if(!applyZoom(isPC()?1:1.2))C.draw();return}
+ if(a=="fs"){fullScr=!fullScr;if(isPC())zoom=1;C.draw();return}
  if(a=="hd"){hideDone=!hideDone;C.draw();return}
  if(a=="lbl"){const curShow=forceLabels===null?zoom>1.55:forceLabels;forceLabels=!curShow;C.draw();return}
  if(a=="cgrp"){const at=SMRX.getGroupAt&&SMRX.getGroupAt();if(at)center(at);else C.say("Posição do grupo ainda não definida.");return}
- if(a=="tool"){mTool=id;tzSel=null;tzMove=false;C.draw();return}
- if(a=="rule"){mTool=mTool=="route"?"pin":"route";if(mTool!="route")rulePts=[];C.draw();return}
+ if(a=="preview"){if(master){preview=!preview;C.draw()}return}
+ if(a=="tool"){mTool=id;SMRX.resetMode();tzSel=null;tzMove=false;C.draw();return}
+ if(a=="rule"){mTool=mTool=="route"?"pin":"route";SMRX.resetMode();if(mTool!="route")rulePts=[];C.draw();return}
  if(a=="rundo"){rulePts.pop();C.draw();return}
  if(a=="rclr"){if(mTool=="route")mTool="pin";rulePts=[];rtName="";C.draw();return}
  if(a=="rmeas"){
@@ -603,7 +654,7 @@ document.addEventListener("click",async e=>{
  if(a=="scset"){
   if(!master)return;
   const nk=Math.max(0.05,parseFloat(id)||DEF_KM);
-  if(mapId=="cidade")C.saveG(o=>({...o,mapScaleKm:nk}));
+  if(mapId=="cidade")C.saveG(o=>({...o,mapScaleKm2:nk}));
   else C.saveG(o=>({...o,maps:(o.maps||[]).map(m=>m.id==mapId?{...m,scaleKm:nk}:m)}));
   C.say(`Escala de ${mapObj.name}: ${nk<1?Math.round(nk*1000)+" m":nk+" km"}.`,2500);return;
  }
@@ -629,7 +680,9 @@ document.addEventListener("click",async e=>{
   if(!master)return;
   C.saveG(o=>{
    const prev=fogOf(mapId,o);
-   return{...o,mapFog:{...(o.mapFog||{}),[mapId]:{...prev,on:!prev.on}}};
+   const at=mapId=="cidade"&&!prev.on&&SMRX.getGroupAt();
+   const strokes=at?addStroke(prev.strokes,{id:"inicio",x:at.x,y:at.y,r:8,m:"rev"}):prev.strokes;
+   return{...o,mapFog:{...(o.mapFog||{}),[mapId]:{...prev,strokes,on:!prev.on}}};
   });return;
  }
  if(a=="fogundo"){
@@ -674,29 +727,37 @@ document.addEventListener("click",async e=>{
   const[pid_,mode]=String(id||"").split("|"),p=pins[pid_];if(!p)return;
   const at=SMRX.getGroupAt&&SMRX.getGroupAt();
   const st=at?pathStats([at,p],scaleKm):null;
-  const hrs=mode=="walk"?(st?st.walkH:1):mode=="car"?(st?st.carH:0):0;
+  const leg=st?(mode=="walk"?st.walk:mode=="car"?st.car:null):null;
+  /* sem gasolina suficiente a viagem não acontece */
+  const vAt=SMV.ativo(C.grp());
+  if(mode=="car"&&SMGAR.estrada()?.parada){C.say("A moto está quebrada. Conserte na garagem antes de viajar.",6000);return}
+  if(mode=="car"&&st&&vAt){
+   const vi=SMV.veic(vAt);
+   if(st.litros>vi.litros+0.05){
+    C.say(`Falta combustível: ${vAt.n} precisa de ${st.litrosTxt} e tem ${SMV.num(vi.litros)} L (dá para ${Math.floor(vi.litros*vi.kml)} km). Abasteça ou pare no caminho.`,7000);
+    return;
+   }
+  }
+  const hrs=leg?leg.relogio:0;
   if(SMRX.setGroupAt)SMRX.setGroupAt(p.x,p.y);
   /* se Névoa está ativa, revela automaticamente o destino */
   const f=fogOf(mapId);
   if(f.on){
    C.saveG(o=>{
     const pf=fogOf(mapId,o);
-    return{...o,mapFog:{...(o.mapFog||{}),[mapId]:{...pf,strokes:[...pf.strokes,{id:C.uid(),x:p.x,y:p.y,r:10,m:"rev"}].slice(-120)}}};
+    return{...o,mapFog:{...(o.mapFog||{}),[mapId]:{...pf,strokes:addStroke(pf.strokes,{id:C.uid(),x:p.x,y:p.y,r:10,m:"rev"})}}};
    });
   }
   let fuelTxt="";
   if(mode=="car"&&st&&typeof SMBASE!=="undefined"&&SMBASE.consumeFuel){
-   const fr=SMBASE.consumeFuel(st.km);
-   if(fr&&fr.hasVeh){
-    if(fr.empty)fuelTxt=` · ${fr.name} estava sem combustível!`;
-    else if(fr.ranOut)fuelTxt=` · ${fr.name} zerou o tanque (−${fr.used}%)!`;
-    else fuelTxt=` · ${fr.name} −${fr.used}% comb. (resta ${fr.left}%)`;
-   }
+   const fr=SMBASE.consumeFuel(st.km/(SMGAR.estrada()?.conf||1));
+   if(fr&&fr.hasVeh)fuelTxt=` · ${fr.name} gastou ${SMV.num(fr.used)} L (resta ${SMV.num(fr.left)} L)`;
   }
-  if(hrs>0&&C.advanceHours)C.advanceHours(hrs);
+  if(mode=="car"&&st)fuelTxt+=SMGAR.rodou(st.km);
+  if(hrs>0&&C.advanceHours)C.advanceHours(hrs,leg.noites?leg.acordado:null);
   const via=mode=="walk"?"a pé":mode=="car"?"de veículo":"";
-  C.logDiary&&C.logDiary("evento",`Grupo viajou até ${p.n}${st?" ("+st.kmTxt+(via?", "+via:"")+")":""}${hrs?" · +"+hrs+"h":""}${fuelTxt}.`);
-  C.say(`Grupo chegou em ${p.n}${hrs?" (+"+hrs+"h)":""}${fuelTxt}!`,4800);
+  C.logDiary&&C.logDiary("evento",`Grupo viajou até ${p.n}${st?" ("+st.kmTxt+(via?", "+via:"")+")":""}${leg?" · "+leg.txt+" de viagem":""}${fuelTxt}.`);
+  C.say(`Grupo chegou em ${p.n}${leg?" ("+leg.txt+")":""}${fuelTxt}!`,4800);
   return;
  }
 
@@ -719,8 +780,8 @@ document.addEventListener("click",async e=>{
     const [nm,mn,mx]=src.splice(Math.floor(Math.random()*src.length),1)[0];
     const m=tmpl(nm);if(!m)continue;
     const item={n:m[0],c:m[1],s:m[2],fo:m[3]||0,se:m[4]||0,v:m[5]||0,...(m[6]?{e:m[6]}:{}),...(m[7]?{desc:m[7]}:{})};
-    const dc=tier.dc+rnd(-1,2);
-    added.push({id:C.uid(),dc:C.clamp(dc,8,28),q:rnd(mn,mx),item,to:""});
+    const dc=Math.round(tier.dc*.7)+rnd(-1,1);
+    added.push({id:C.uid(),dc:C.clamp(dc,5,18),q:rnd(mn,mx),item,to:""});
    }
   }
   savePin(pid_,{...p,scav:[...(p.scav||[]),...added]});
@@ -731,7 +792,7 @@ document.addEventListener("click",async e=>{
   const p=pins[id];if(!p)return;
   const m=C.allModels?C.allModels().find(x=>x.id==scItem):null;
   if(!m){C.say("Escolha um item do catálogo primeiro.");return}
-  const q=C.clamp(parseInt(scQty)||1,1,999),dc=C.clamp(parseInt(scDc)||15,1,40);
+  const q=C.clamp(parseInt(scQty)||1,1,999),dc=C.clamp(parseInt(scDc)||11,1,40);
   const item={n:m.n,c:m.c,s:m.s,v:m.v||0,fo:m.fo||0,se:m.se||0,...(m.so?{so:m.so}:{}),...(m.e?{e:m.e}:{}),...(m.ic?{ic:m.ic}:{}),...(m.desc?{desc:m.desc}:{}),...(m.ov?{ov:true}:{})};
   savePin(id,{...p,scav:[...(p.scav||[]),{id:C.uid(),dc,q,item,to:scTo||""}]});
   scItem="";scQty="1";C.say(`Escondido ${q}× ${m.n} (DT ${dc}) em "${p.n}".`,3000);return;
@@ -831,7 +892,7 @@ document.addEventListener("click",async e=>{
    const mode=mTool=="fog_cov"?"fog":"rev";
    C.saveG(o=>{
     const prev=fogOf(mapId,o);
-    return{...o,mapFog:{...(o.mapFog||{}),[mapId]:{...prev,on:true,strokes:[...prev.strokes,{id:C.uid(),x,y,r:fogR,m:mode}].slice(-120)}}};
+    return{...o,mapFog:{...(o.mapFog||{}),[mapId]:{...prev,on:true,strokes:addStroke(prev.strokes,{id:C.uid(),x,y,r:fogR,m:mode})}}};
    });return;
   }
   if(master&&mTool=="tzone"){
@@ -843,7 +904,12 @@ document.addEventListener("click",async e=>{
    tzSel=nz.id;
    C.saveG(o=>({...o,mapZones:[...(o.mapZones||[]),nz]}));return;
   }
-  if(mapId=="cidade"&&SMRX.mapClick(x,y))return;
+  if(mapId=="cidade"&&SMRX.mapClick(x,y)){
+   const at=SMRX.getGroupAt();
+   if(at&&at.x===x&&at.y===y)explore(x,y);
+   return;
+  }
+  if(!master&&!isPointRevealed(mapId,x,y)){C.say("Vocês ainda não exploraram essa área.");return}
   if(mp&&mp.move){const k=mp.id;mp={id:k};savePin(k,{...pins[k],x,y});return}
   if(!mp||mp.id)mf={n:"",d:"",c:mf.c,i:mf.i,st:"ativo",hid:false};
   mp={x,y};C.draw();return;
@@ -861,5 +927,5 @@ document.addEventListener("click",async e=>{
  }
 },true);
 
-return{init(ctx){C=ctx},view,setPins,getPins:()=>JSON.parse(JSON.stringify(pins)),openScavBanner};
+return{init(ctx){C=ctx},zoomBy(f){return applyZoom(zoom*f)},resetTool(){mTool="pin";tzSel=null;tzMove=false;rulePts=[]},view,setPins,getPins:()=>JSON.parse(JSON.stringify(pins)),openScavBanner};
 })();

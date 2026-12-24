@@ -5,7 +5,7 @@
    - Suporte a del() e purge() reais para não acumular lixo na tabela */
 var SMDB=(()=>{
 const {url,key}=SM_CONFIG,online=!!(url&&key),subs=[];
-let ver=0,pending=0,inFlight=null,bootQueued=false;
+let ver=0,pending=0,inFlight=null,bootQueued=false,tag=null;
 const api=url.replace(/\/+$/,"")+"/rest/v1/sm_docs";
 const head={apikey:key,"Content-Type":"application/json",...(key.startsWith("eyJ")?{Authorization:"Bearer "+key}:{})};
 const local=()=>{try{return JSON.parse(localStorage.getItem("smdb")||"{}")}catch(_){return{}}};
@@ -13,7 +13,7 @@ const saveLocal=a=>{try{localStorage.setItem("smdb",JSON.stringify(a))}catch(_){
 
 async function all(){
  if(!online)return local();
- const r=await fetch(api+"?select=path,data",{headers:head,cache:"no-store"});
+ const r=await fetch(api+"?select=path,data&path=not.like.audio/*",{headers:head,cache:"no-store"});
  if(!r.ok)throw{code:r.status};
  return Object.fromEntries((await r.json()).map(x=>[x.path,x.data]));
 }
@@ -75,7 +75,11 @@ async function poll(){
  if(inFlight)return inFlight;
  const v=ver;
  inFlight=(async()=>{
-  let a;
+  let a,t=null;
+  if(online){
+   try{const r=await fetch(api.replace("sm_docs","rpc/sm_versao"),{headers:head,cache:"no-store"});if(r.ok)t=await r.text()}catch(_){}
+   if(t&&t===tag&&subs.every(s=>s.last!==undefined))return;
+  }
   try{a=await all()}catch(e){subs.forEach(s=>s.err&&s.err(e));return}
   if(v!==ver||pending)return;
   for(const s of subs){
@@ -83,6 +87,7 @@ async function poll(){
    if(j===s.last)continue;
    s.last=j;s.send(snap);
   }
+  tag=t;
  })().finally(()=>{inFlight=null});
  return inFlight;
 }

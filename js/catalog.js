@@ -110,7 +110,12 @@ const T=[
 ["Filtro de água","ferr",1,0,0,900],["Galão de combustível","ferr",4,0,0,1200],
 ["Chocolate","alim",1,1,0,120],["Barra de cereal","alim",1,1,0,90],["Café","alim",1,0,1,80],
 ["Antibiótico","equip",1,0,0,800],["Analgésico","equip",1,0,0,400],
-["Documento","outro",0.1,0,0,0],["Fotografia","outro",0.1,0,0,0],["Diário","outro",0.5,0,0,0]];
+["Documento","outro",0.1,0,0,0],["Fotografia","outro",0.1,0,0,0],["Diário","outro",0.5,0,0,0],
+["Fita Frank parte 1","outro",0.1,0,0,0,"","Fita cassete arrebentada. Na etiqueta: FRANK, não apagar."],
+["Fita Frank parte 2","outro",0.1,0,0,0,"","O outro pedaço da fita do Frank."],
+["Fita Lia","outro",0.1,0,0,0,"","Fita cassete. Na etiqueta, à mão: Lia."],
+["Polaroide","outro",0.1,0,0,0,"","Foto instantânea suja de sangue. Alguém escreveu por cima."],
+["Gravador","ferr",1,0,0,600,"","Gravador portátil de fita cassete. Sem ele não dá para ouvir fitas. Usa pilhas."]];
 /* Cura: lados do dado de PV */
 const HEAL={"Kit médico":10,"Bandagem":4,"Antisséptico":4,"Adrenalina":6};
 /* Foto de cada personagem (quadrada). Para trocar, substitua o arquivo em img/ mantendo o nome. */

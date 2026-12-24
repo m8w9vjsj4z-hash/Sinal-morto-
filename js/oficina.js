@@ -10,7 +10,7 @@
 var SMOF=(()=>{
 const {AMMO,CARGOS,TIER,P,T}=SMCAT;
 
-const OF_DT=23,OF_BANCADAS=2,OF_SOLO=2,OF_SEG=1.3,OF_MAX_QUEUE=5;
+const OF_DT=11,OF_BANCADAS=2,OF_SOLO=2,OF_SEG=1.3,OF_MAX_QUEUE=5;
 
 const OF_LVS={
  1:{l:"Improvisada",dt:0, vel:1.00,custo:0,      desc:"Bancada básica de campanha."},

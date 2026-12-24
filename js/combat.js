@@ -6,6 +6,11 @@ let nf={name:"",pv:"20",init:"",hide:true};
 const C0=()=>({on:false,round:1,turn:0,list:[]});
 const cur=()=>({...C0(),...(C?.grp()?.combate||{})});
 const sortList=list=>[...list].sort((a,b)=>(b.init||0)-(a.init||0)||String(a.name||"").localeCompare(String(b.name||""),"pt-BR"));
+/* reordena a lista sem trocar de quem é a vez */
+const keepTurn=(c,list)=>{
+ /* ninguém agiu ainda (montando a luta): começa pelo maior da iniciativa */
+ if((c.round||1)==1&&!c.turn)return{...c,list,turn:0};
+ const id=c.list[c.turn]?.id,i=list.findIndex(x=>x.id==id);return{...c,list,turn:i>=0?i:0}};
 const statusOf=(pv,max)=>{
  if(max<=0)return{l:"—",cls:"dim"};
  if(pv<=0)return{l:"Abatido",cls:"red"};
@@ -43,8 +48,8 @@ function view(){
   <div class="row"><div class="g"><div class="lab">Controle de combate</div><span class="dim">${cb.on?`Rodada ${cb.round} · ${list.length} na ordem`:"Pronto para iniciar"}</span></div>
   ${cb.on?`<button class="low" data-cb="end">Encerrar</button>`:`<button class="p" data-cb="start">Iniciar combate</button>`}</div>
   ${cb.on?`<div class="row" style="margin-top:8px">
-   <button data-cb="prev">◀ Anterior</button>
-   <button class="p g" data-cb="next">Próximo turno ▶</button>
+   <button data-cb="prev">Anterior</button>
+   <button class="p g" data-cb="next">Próximo turno</button>
   </div>`:""}
   <div class="chips" style="margin-top:8px">
    <button data-cb="addall">Rolar grupo (AGI)</button>
@@ -143,7 +148,7 @@ document.addEventListener("click",e=>{
     const agi=C.atrOf(k)[1]||0;
     list.push({id:"pc:"+k,type:"pc",pid:k,name:P[k],init:d20()+agi});
    }
-   return{...c,on:true,list:sortList(list)};
+   return{...keepTurn(c,sortList(list)),on:true};
   });
   C.say("Grupo adicionado na iniciativa (d20 + Agilidade)!",3000);return;
  }
@@ -153,7 +158,7 @@ document.addEventListener("click",e=>{
   saveComb(c=>{
    const list=c.list.filter(x=>!(x.type=="pc"&&x.pid==id));
    list.push({id:"pc:"+id,type:"pc",pid:id,name:P[id],init:ini});
-   return{...c,list:sortList(list)};
+   return keepTurn(c,sortList(list));
   });
   C.say(`${P[id]} entrou na iniciativa (${ini}).`,2500);return;
  }
@@ -163,7 +168,7 @@ document.addEventListener("click",e=>{
   const pvMax=Math.max(1,parseInt(nf.pv)||20);
   const init=nf.init.trim()!==""?parseInt(nf.init)||0:(1+Math.floor(Math.random()*20));
   const npc={id:"npc:"+C.uid(),type:"npc",name,pv:pvMax,pvMax,init,hide:!!nf.hide};
-  saveComb(c=>({...c,on:true,list:sortList([...c.list,npc])}));
+  saveComb(c=>({...keepTurn(c,sortList([...c.list,npc])),on:true}));
   nf={...nf,name:"",init:""};
   C.say(`${name} entrou (PV ${pvMax} · Inic. ${init}).`,2500);return;
  }
@@ -184,7 +189,9 @@ document.addEventListener("click",e=>{
  if(a=="rem"){
   saveComb(c=>{
    const next=c.list.filter(x=>x.id!=id);
-   return{...c,list:next,turn:next.length?Math.min(c.turn,next.length-1):0};
+   /* se saiu o dono do turno, a vez passa pro próximo */
+   if(c.list[c.turn]?.id!=id)return keepTurn(c,next);
+   return{...c,list:next,turn:c.turn<next.length?c.turn:0};
   });return;
  }
  if(a=="open"){

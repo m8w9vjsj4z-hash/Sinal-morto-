@@ -1,0 +1,92 @@
+/* gravador de fita: aparelho velho, igual nos dois temas */
+.k7-tela{position:fixed;inset:0;z-index:2000;display:flex;padding:10px;background:radial-gradient(circle at 50% 40%,#1d1a13f2,#050403fa);overflow:auto}
+.k7,.k7-nota{margin:auto;width:min(370px,100%);box-sizing:border-box;font-family:var(--mono);color:#ddd6bf;position:relative}
+.k7{padding:12px 14px 14px;border-radius:14px 14px 22px 22px;border:1px solid #0b0a08;
+ background:radial-gradient(circle at 12% 88%,#7a3f1d33,transparent 24%),radial-gradient(circle at 92% 8%,#0007,transparent 30%),repeating-linear-gradient(92deg,#ffffff07 0 1px,transparent 1px 3px),linear-gradient(170deg,#6a675c,#423f36 38%,#2a2822);
+ box-shadow:0 24px 60px #000d,inset 0 1px 0 #ffffff55,inset 0 -6px 12px #0008,inset 0 0 0 3px #0003;animation:k7-entra .3s ease-out}
+.k7-topo{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.k7-marca b{display:block;font:900 19px/1 var(--disp);letter-spacing:.26em;color:#e8e2cd;text-shadow:0 -1px 0 #000}
+.k7-marca small{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#c9a95e}
+.k7-led{width:11px;height:11px;border-radius:50%;background:#4a1710;border:2px solid #15130f;box-shadow:inset 0 1px 2px #000}
+.k7.rodando .k7-led{background:#ff4a2e;box-shadow:0 0 10px 3px #ff4a2eaa}
+.k7-porta{position:relative;padding:10px;border-radius:10px;background:#0d0c09;box-shadow:inset 0 4px 12px #000,0 1px 0 #ffffff33;perspective:700px;overflow:hidden}
+.k7-vidro{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,#ffffff17 38% 46%,transparent 52% 62%,#ffffff0c 66% 70%,transparent 74%)}
+/* a fita cassete */
+.k7-cas{--a:56px;--b:34px;position:relative;box-sizing:border-box;width:100%;max-width:310px;margin:0 auto;aspect-ratio:1.6;container-type:inline-size;border-radius:9px;border:1px solid #000;
+ background:linear-gradient(160deg,#3d3a33,#23211c 60%,#191712);box-shadow:inset 0 1px 0 #ffffff33,0 6px 12px #000a;animation:k7-encaixa .5s cubic-bezier(.2,.9,.3,1.2)}
+.k7-cas>u{position:absolute;width:8px;height:8px;border-radius:50%;background:linear-gradient(45deg,transparent 42%,#1b1912 43% 57%,transparent 58%),#8f8b7e;box-shadow:inset 0 0 2px #000}
+.k7-cas>.p1{top:6px;left:6px}.k7-cas>.p2{top:6px;right:6px}.k7-cas>.p3{bottom:6px;left:6px}.k7-cas>.p4{bottom:6px;right:6px}
+.k7-papel{position:absolute;left:5.5%;right:5.5%;top:8%;height:70%;border-radius:5px;background:linear-gradient(#a6321f 0 7%,#d98a2b 7% 10%,transparent 10%),repeating-linear-gradient(transparent 0 13px,#5d77a033 13px 14px),radial-gradient(circle at 80% 30%,#a9855033,transparent 35%),#e7ddbd}
+.k7-lado{position:absolute;left:7px;top:14%;font:900 18px var(--disp);color:#1b1912}
+.k7-etq{position:absolute;left:28px;right:10px;top:11%;height:24%;display:flex;align-items:center;justify-content:center;text-align:center;color:#1d2a55;font:700 8.6cqw/1 "Caveat","Comic Sans MS",cursive;transform:rotate(-1.2deg);overflow-wrap:anywhere}
+.k7-cas.verso .k7-etq{font-size:6.4cqw;color:#7a1f14;line-height:.95}
+.k7-janela{position:absolute;left:16%;right:16%;top:40%;height:32%;display:flex;align-items:center;justify-content:space-between;border-radius:99px;background:#14120e;border:2px solid #6d6650;overflow:hidden}
+.k7-rolo{position:relative;width:26%;aspect-ratio:1;display:grid;place-items:center}
+.k7-rolo::before{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;width:var(--a);height:var(--a);border-radius:50%;background:repeating-radial-gradient(circle,#4a2f1c 0 1px,#38220f 1px 3px)}
+.k7-rolo.d::before{width:var(--b);height:var(--b)}
+.k7-rolo i{position:relative;width:74%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#14120e 0 30%,transparent 31%),repeating-conic-gradient(#e7ddbd 0 24deg,#14120e 24deg 60deg);border:3px solid #e7ddbd}
+.k7-marcas{width:26%;height:30%;background:repeating-linear-gradient(90deg,#e7ddbd66 0 1px,transparent 1px 7px)}
+.k7-base{position:absolute;left:19%;right:19%;bottom:0;height:17%;display:flex;align-items:center;justify-content:space-evenly;background:#2f2c25;clip-path:polygon(7% 0,93% 0,100% 100%,0 100%)}
+.k7-base i{width:8px;height:8px;border-radius:50%;background:#0b0a08}
+.k7-cas.quebrada::after{content:"";position:absolute;left:44%;bottom:1%;width:30%;height:14%;background:#5a3a22;clip-path:polygon(0 40%,22% 20%,35% 70%,58% 35%,70% 80%,100% 55%,98% 68%,70% 96%,55% 52%,36% 90%,20% 40%,0 56%)}
+.k7.rodando .k7-rolo i{animation:k7-gira var(--giro,1.8s) linear infinite}
+.k7-cas.volta .k7-rolo i{animation:k7-gira .15s linear 3 reverse}
+.k7-cas.vira{animation:k7-vira .45s ease-in-out}
+/* visor */
+.k7-visor{display:flex;gap:10px;margin-top:10px}
+.k7-cont{flex:1;text-align:center;border-radius:8px;background:#1b1914;padding:5px;box-shadow:inset 0 2px 6px #000}
+.k7-cont small{font-size:9px;letter-spacing:.2em;color:#8f8870}
+.k7-digs{display:flex;justify-content:center;gap:2px;margin:2px 0}
+.k7-digs span{width:19px;line-height:25px;font-weight:700;font-size:18px;color:#f2ecd6;border-radius:3px;background:linear-gradient(#000,#3a372e 50%,#000)}
+.k7-tempo{font-size:11px;color:#b9b196}
+.k7-vu{flex:1.1;border-radius:8px;padding:4px 6px 0;background:radial-gradient(circle at 50% 100%,#ffe9a8,#d9c184);box-shadow:inset 0 2px 8px #0007;border:2px solid #1b1914}
+.k7-vu svg{display:block;width:100%;height:100%}
+.k7-ag{transform-origin:60px 64px;transform:rotate(-48deg);transition:transform .08s linear}
+.k7-falante{height:34px;margin-top:10px;border-radius:8px;background:radial-gradient(circle,#050403 0 2px,#ffffff22 2.6px,transparent 3px) 0 0/9px 9px;box-shadow:inset 0 0 10px #0006}
+/* teclas de piano */
+.k7-teclas{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:10px;padding:4px 4px 8px;border-radius:8px;background:#0d0c09;box-shadow:inset 0 3px 8px #000}
+.k7-tela .k7-key{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:60px;margin:0;padding:6px 2px;border:0;border-radius:3px 3px 6px 6px;font:700 10px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:#1b1912;
+ background:linear-gradient(#e9e6da,#b7b3a4 70%,#8f8b7e);box-shadow:0 5px 0 #55524a,inset 0 1px 0 #fff;transition:transform .07s,box-shadow .07s}
+.k7-key svg{width:17px;height:17px;fill:currentColor}
+.k7-tela .k7-key.play{background:linear-gradient(#f4cd63,#d29428 70%,#a8741b);box-shadow:0 5px 0 #6b4a10,inset 0 1px 0 #ffe9a8}
+.k7-tela .k7-key:active,.k7-tela .k7-key.baixa{transform:translateY(4px);box-shadow:0 1px 0 #55524a,inset 0 3px 6px #0006}
+.k7-tela .k7-key:disabled{color:#1b191266}
+.k7-tela .k7-key.baixa:disabled{color:#1b1912}
+.k7-bts{display:flex;gap:8px;margin-top:8px}
+.k7-tela .k7-b{flex:1;min-height:40px;margin:0;padding:6px;font:700 12px var(--mono);text-transform:uppercase;color:#ddd6bf;background:linear-gradient(#57513f,#353126);border:1px solid #000;border-bottom-width:3px;border-radius:6px}
+.k7-tela .k7-b.play{flex:1.4;color:#1b1912;background:linear-gradient(#f0c24a,#c4821f)}
+.k7-tela .k7-b:active{transform:translateY(2px);border-bottom-width:1px}
+.k7-pilha{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:#c9c2a8}
+.k7-cel{display:flex;gap:2px;padding:2px;border:1px solid #c9c2a8;border-radius:3px}
+.k7-cel i{width:7px;height:11px;background:#ffffff14}
+.k7-cel i.on{background:#8cbf63}
+.k7-pilha.fraca{color:#ff8a70}.k7-pilha.fraca .k7-cel i.on{background:#e8664f}
+.k7-pilha .k7-b{flex:0 0 auto;margin-left:auto;padding:6px 12px}
+.k7-aviso{margin:10px 0 0;font-size:12px;text-align:center;color:#ff8a70}
+.k7-aviso:empty{display:none}
+/* fita mofada */
+.k7.mofada .k7-cas::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;background:radial-gradient(circle at 12% 78%,#6f8a45dd 0 4%,#4d5c3388 9%,transparent 17%),radial-gradient(circle at 88% 16%,#7d8f52cc 0 3%,#4d5c3377 10%,transparent 15%),radial-gradient(circle at 66% 90%,#5d6b3dcc 0 3%,transparent 12%),radial-gradient(circle at 36% 18%,#6f8a4566 0 2%,transparent 9%)}
+/* avisos */
+.k7-nota{padding:18px;text-align:center;border-radius:14px;background:linear-gradient(170deg,#4a473d,#24211a);border:1px solid #6d6650;box-shadow:0 24px 60px #000d;animation:k7-entra .35s ease-out}
+.k7-nota>b{display:block;font-family:var(--disp);font-size:24px;color:#e0a63e;margin-bottom:12px}
+.k7-nota p{font-size:13px;color:#c9c2a8}
+.k7-nota p.k7-aviso{color:#ff8a70}
+@keyframes k7-gira{to{transform:rotate(360deg)}}
+@keyframes k7-entra{from{transform:scale(.88);opacity:0}}
+@keyframes k7-encaixa{from{transform:translateY(-70%) rotate(-4deg);opacity:0}}
+@keyframes k7-vira{50%{transform:rotateY(90deg)}}
+@media(prefers-reduced-motion:reduce){.k7,.k7-nota,.k7-cas,.k7-cas.vira,.k7.rodando .k7-rolo i{animation:none}}
+/* polaroide */
+.pl{margin:auto;width:min(330px,100%);perspective:900px}
+.pl-card{position:relative;padding:14px 14px 46px;border-radius:3px;background:radial-gradient(circle at 90% 95%,#8a6a3a55,transparent 30%),linear-gradient(160deg,#f1ead6,#d9cfb2);box-shadow:0 22px 50px #000d;transform:rotate(-2deg);animation:k7-entra .35s ease-out}
+.pl-img{position:relative;aspect-ratio:736/1040;overflow:hidden;background:#111}
+.pl-img img{display:block;width:100%;height:100%;object-fit:cover;filter:sepia(.35) contrast(1.08) brightness(.9)}
+.pl-img::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 45px #000a}
+.pl-sangue{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.pl-dedo{position:absolute;right:24px;bottom:6px;width:32px;height:42px;border-radius:48% 52% 45% 55%;transform:rotate(-28deg);opacity:.7;filter:blur(.5px);background:repeating-radial-gradient(ellipse at 32% 72%,#6e0705 0 2px,transparent 2px 4.5px);-webkit-mask:radial-gradient(ellipse at 60% 35%,#000 35%,#0006 55%,transparent 72%);mask:radial-gradient(ellipse at 60% 35%,#000 35%,#0006 55%,transparent 72%)}
+.pl-verso{position:absolute;inset:14px 14px 46px;display:flex;align-items:center;justify-content:center;padding:18px;text-align:center;font:700 30px/1.15 "Caveat","Comic Sans MS",cursive;color:#3a1c14;background:#e4dbc0;white-space:pre-wrap;overflow-wrap:anywhere;z-index:3}
+.pl-verso[hidden]{display:none}
+.pl-card.atras{transform:rotate(2deg)}
+.pl-card.vira{animation:k7-vira .45s ease-in-out}
+.pl .k7-bts{margin-top:16px}
+@media(prefers-reduced-motion:reduce){.pl-card,.pl-card.vira{animation:none}}

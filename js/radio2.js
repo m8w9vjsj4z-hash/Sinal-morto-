@@ -12,8 +12,20 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
 const R0=()=>({on:false,vis:{},at:null,zones:[],base:45,st:[],ping:0,burst:0,useBat:true,priv:null});
 
+/* gravações que já vêm com o site; a frequência muda sozinha se já houver outra estação perto */
+/* v72: Lia e Frank saíram do rádio e viraram itens de fita (js/fitas.js) */
+const FIXAS=[];
+function fixas(r){
+ r.st=(r.st||[]).filter(s=>s.id!="fixa-lia"&&s.id!="fixa-frank");
+ for(const x of FIXAS){
+  if(r.rem?.[x.id]||r.st.some(s=>s.id==x.id))continue;
+  let f=x.f;while(r.st.some(s=>Math.abs(s.f-f)<.6))f=Math.round((f>=107?88:f+.7)*10)/10;
+  r.st.push({...x,f,on:true,morse:false,loop:false,to:"",bg:"",voz:"1"});
+ }
+ return r;
+}
 let C=null,R=R0(),mode="pin",zs=null,zmv=false,zlv=60,zr=12,ts=null,tr=28;
-let SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:"",to:""};
+let SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:"",to:"",au:"",bg:"",voz:"1",arq:""};
 let PM={to:"akira",from:"FREQUÊNCIA PRIVADA",tx:""};
 let lastPrivId=null,activePriv=null;
 let lastOn=null,lastPing=null,lastBurst=null,open=false,ti=null,bti=null,mti=null,AC=null,A=null,tm=null;
@@ -176,7 +188,7 @@ const DEV=()=>`<div class="rxo" id="rx" role="dialog" aria-label="Rádio"><div c
 <div class="rxt" aria-live="off"><small id="rxts"></small><p id="rxtx"></p></div>
 <div class="rxact">
  <button type="button" id="rxrec" data-rx="rec">● REC</button>
- <button type="button" id="rxtp" data-rx="tapes">FITAS (0)</button>
+ <button type="button" id="rxtp" data-rx="tapes">REGISTROS (0)</button>
  <button type="button" id="rxsq" data-rx="sq" aria-pressed="false">SQL</button>
 </div>
 <div class="rxtapes" id="rxtapes" hidden></div>
@@ -225,7 +237,7 @@ function renderMem(){
 }
 function renderTapes(){
  const btn=document.getElementById("rxtp"),dr=document.getElementById("rxtapes");
- if(btn){btn.textContent=`FITAS (${S.rec.length})`;btn.classList.toggle("on",tapesOpen)}
+ if(btn){btn.textContent=`REGISTROS (${S.rec.length})`;btn.classList.toggle("on",tapesOpen)}
  if(!dr)return;
  dr.hidden=!tapesOpen;
  if(!tapesOpen)return;
@@ -303,7 +315,9 @@ function tick(){
  }
  $("rxts").textContent=hdr;
  $("rxtx").textContent=body;
+ const som=hit&&!isMorse&&!activePriv&&(r.s.au||r.s.bg)?r.s:null;
  mix(r,f,mOn,on,sqMute,!!(lp&&lp.gap));
+ if(A){SMAUD.tocar(AC,A.out,C.db(),som,som?Math.pow(r.cl,1.2):0);if(som&&som.au)A.vg.gain.setTargetAtTime(0,AC.currentTime,.05)}
 }
 
 function openRx(){if(open||!C)return;open=true;tapesOpen=false;rxNotice="";
@@ -319,7 +333,7 @@ function openRx(){if(open||!C)return;open=true;tapesOpen=false;rxNotice="";
  clearInterval(bti);
  bti=setInterval(()=>{if(open&&S.pw&&batUsed()&&S.bat>0){S.bat=Math.max(0,S.bat-1);saveLocal();if(S.bat==0)beep(220,.25,.1)}},BAT_MS);
  tick()}
-function closeRx(){open=false;clearInterval(ti);clearInterval(bti);clearInterval(tm);tm=null;saveLocal();document.getElementById("rx")?.remove();try{AC&&AC.suspend()}catch(_){}}
+function closeRx(){open=false;SMAUD.parar();clearInterval(ti);clearInterval(bti);clearInterval(tm);tm=null;saveLocal();document.getElementById("rx")?.remove();try{AC&&AC.suspend()}catch(_){}}
 
 /* ---------- sincronização ---------- */
 const vis=()=>C&&(C.master()||(C.me()&&((R.on&&R.vis[C.me()]!==false)||activePriv)));
@@ -327,7 +341,7 @@ function sync(){if(!C)return;let b=document.getElementById("rxb");const v=!!vis(
  if(v&&!b){b=document.createElement("button");b.id="rxb";b.className="rxb";b.setAttribute("aria-label","Abrir rádio");
   b.innerHTML='<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-radio"/></svg><span>RÁDIO</span>';b.onclick=openRx;(document.getElementById("dock")||document.body).appendChild(b)}
  if(b)b.hidden=!v;if(!v&&open)closeRx()}
-function got(s){R={...R0(),...(s&&s.exists?s.data():{})};
+function got(s){R=fixas({...R0(),...(s&&s.exists?s.data():{})});
  const pg=R.ping&&R.ping!==lastPing,go=lastOn===false&&R.on;
  const br=R.burst&&R.burst!==lastBurst&&Date.now()-R.burst<8000;
  const pv=R.priv,pvNew=pv&&pv.id&&pv.id!==lastPrivId&&Date.now()-(pv.at||0)<45000;
@@ -422,11 +436,15 @@ function panel(){const P=C.P,now=Date.now(),batOn=R.useBat!==false;
  <input data-rxpm="from" maxlength="36" placeholder="Origem (ex.: FREQUÊNCIA OCULTA, VOZ CONHECIDA)" value="${E(PM.from)}">
  <textarea data-rxpm="tx" rows="3" maxlength="360" placeholder="Mensagem secreta que só ele vai receber no rádio…">${E(PM.tx)}</textarea>
  <button class="p" data-rx="pmsend" style="width:100%">Enviar no rádio de ${E(P[PM.to]||"")}</button></div>
- <div class="card"><div class="lab">Estações</div>${R.st.map(s=>{const rem=s.exp?s.exp-now:0;return `<div class="cod"><div class="g"><b>${s.f.toFixed(1)}</b> ${E(s.n)} ${s.to?`<span class="tag sec-tag">PRIVADO: ${E(P[s.to]||s.to)}</span>`:""}${s.morse?'<span class="tag">MORSE</span>':""}${s.loop?'<span class="tag">LOOP</span>':""}${s.x!=null?'<span class="tag">TORRE</span>':""}${s.exp?`<span id="rxtm-${E(s.id)}" class="tag${rem<=0?" rx-exp":""}">${rem>0?"TEMP "+fmtRem(rem):"Expirada"}</span>`:""}<br>${clarityBadge(s,now)}<br><span class="dim">${E(s.tx.slice(0,60))}${s.tx.length>60?"…":""}</span></div><div class="col"><button data-rx="son" data-id="${E(s.id)}" class="${stAlive(s,now)?"p":""}">${stAlive(s,now)?"No ar":"Fora"}</button>${s.dur||s.exp?`<button data-rx="sadd" data-id="${E(s.id)}">+1 min</button>`:""}<button data-rx="sedit" data-id="${E(s.id)}">Editar</button><button data-rx="sdel" data-id="${E(s.id)}">Apagar</button></div></div>`}).join("")||`<p class="dim">Nenhuma estação ainda.</p>`}
+ <div class="card"><div class="lab">Estações</div>${R.st.map(s=>{const rem=s.exp?s.exp-now:0;return `<div class="cod"><div class="g"><b>${s.f.toFixed(1)}</b> ${E(s.n)} ${s.to?`<span class="tag sec-tag">PRIVADO: ${E(P[s.to]||s.to)}</span>`:""}${s.morse?'<span class="tag">MORSE</span>':""}${s.loop?'<span class="tag">LOOP</span>':""}${s.au?'<span class="tag">VOZ</span>':""}${s.bg?'<span class="tag">FUNDO</span>':""}${s.x!=null?'<span class="tag">TORRE</span>':""}${s.exp?`<span id="rxtm-${E(s.id)}" class="tag${rem<=0?" rx-exp":""}">${rem>0?"TEMP "+fmtRem(rem):"Expirada"}</span>`:""}<br>${clarityBadge(s,now)}<br><span class="dim">${E(s.tx.slice(0,60))}${s.tx.length>60?"…":""}</span></div><div class="col"><button data-rx="son" data-id="${E(s.id)}" class="${stAlive(s,now)?"p":""}">${stAlive(s,now)?"No ar":"Fora"}</button>${s.dur||s.exp?`<button data-rx="sadd" data-id="${E(s.id)}">+1 min</button>`:""}<button data-rx="sedit" data-id="${E(s.id)}">Editar</button><button data-rx="sdel" data-id="${E(s.id)}">Apagar</button></div></div>`}).join("")||`<p class="dim">Nenhuma estação ainda.</p>`}
  <div class="lab" style="margin-top:10px">${SF.id?"Editar estação":"Nova estação"}</div>
  <div class="row"><input data-rxf="f" inputmode="decimal" placeholder="Freq. (94,5)" value="${E(SF.f)}"><input data-rxf="n" maxlength="30" placeholder="Nome" value="${E(SF.n)}"></div>
  <textarea data-rxf="tx" rows="4" maxlength="500" placeholder="Texto da transmissão (ex.: CONECTADO, ou várias linhas para fita em loop)">${E(SF.tx)}</textarea>
  <div class="row"><label class="chk g"><input type="checkbox" data-rxc="morse" ${SF.morse?"checked":""}> Código Morse</label><label class="chk g"><input type="checkbox" data-rxc="loop" ${SF.loop?"checked":""}> Fita em loop</label></div>
+ <div class="lab" style="margin-top:8px">Gravação</div>
+ <div class="row"><button type="button" class="g" data-rx="aup">${SF.au?"Trocar voz: "+E((SF.arq||"gravação").slice(0,24)):"Anexar voz do celular"}</button>${SF.au?`<button type="button" data-rx="auno">Tirar</button>`:""}</div>
+ <div class="row"><select data-rxf="bg" aria-label="Som de fundo">${SMAUD.FUNDOS.map(([v,l])=>`<option value="${v}" ${SF.bg==v?"selected":""}>${l}</option>`).join("")}</select>
+  <select data-rxf="voz" aria-label="Tom da voz">${SMAUD.VOZES.map(([v,l])=>`<option value="${v}" ${SF.voz==v?"selected":""}>${l}</option>`).join("")}</select></div>
  <div class="row">
   <select data-rxf="to" aria-label="Quem pode sintonizar">${[["","Todos os jogadores"],...Object.entries(P).map(([k,v])=>[k,"Privado: "+v])].map(([v,l])=>`<option value="${v}" ${(SF.to||"")==v?"selected":""}>${E(l)}</option>`).join("")}</select>
   <select data-rxf="dur" aria-label="Duração do sinal">${[["","Permanente"],["30","30 seg"],["60","1 min"],["120","2 min"],["300","5 min"],["600","10 min"]].map(([v,l])=>`<option value="${v}" ${String(SF.dur||"")==v?"selected":""}>${l}</option>`).join("")}</select>
@@ -465,7 +483,7 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
  else if(a=="burst"){save(r=>{r.burst=Date.now()});burstSound();C.say("Rajada de estática disparada!",2500)}
  else if(a=="bat")save(r=>{r.useBat=r.useBat===false});
  else if(a=="cli")save(r=>{r.base=+id});
- else if(a=="mode"){mode=id;zs=null;zmv=false;C.draw()}
+ else if(a=="mode"){mode=id;SMMAP.resetTool();zs=null;zmv=false;C.draw()}
  else if(a=="gclr")save(r=>{r.at=null});
  else if(a=="zsel"){zs=zs==id?null:id;zmv=false;C.draw()}
  else if(a=="zno"){zs=null;zmv=false;C.draw()}
@@ -481,27 +499,30 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
  else if(a=="sadd")save(r=>{const s=r.st.find(x=>x.id==id);if(!s)return;
   s.on=true;const base=Math.max(Date.now(),s.exp||0);s.exp=base+60000;if(!s.dur)s.dur=60;
  });
- else if(a=="sdel")save(r=>{r.st=r.st.filter(x=>x.id!=id);if(ts==id)ts=null});
+ else if(a=="sdel"){const au=R.st.find(x=>x.id==id)?.au;save(r=>{r.st=r.st.filter(x=>x.id!=id);if(ts==id)ts=null;if(id.startsWith("fixa-"))r.rem={...r.rem,[id]:1}});if(au)C.db().doc("audio/"+au).del().catch(()=>{})}
+ else if(a=="aup")SMAUD.escolher(C.db(),uid(),(au,arq)=>{SF.au=au;SF.arq=arq;C.draw()},m=>C.say(m,3500));
+ else if(a=="auno"){SF.au="";SF.arq="";C.draw()}
  else if(a=="pmto"){PM.to=id;C.draw()}
  else if(a=="pmsend"){const tx=PM.tx.trim();if(!tx){C.say("Escreva a mensagem secreta.");return}const pv={id:uid(),to:PM.to,from:(PM.from||"FREQUÊNCIA OCULTA").trim(),tx,at:Date.now()};lastPrivId=pv.id;save(r=>{r.priv=pv});PM.tx="";C.say("Mensagem secreta enviada no rádio de "+C.P[PM.to]+"!",3500)}
- else if(a=="sedit"){const s=R.st.find(x=>x.id==id);if(s){SF={id,f:String(s.f).replace(".",","),n:s.n,tx:s.tx,morse:!!s.morse,loop:!!s.loop,dur:s.dur?String(s.dur):"",to:s.to||""};C.draw()}}
- else if(a=="sno"){SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:"",to:""};C.draw()}
- else if(a=="ssave"){const n=SF.n.trim(),tx=SF.tx.trim(),f=Math.round(clamp(parseFloat(String(SF.f).replace(",","."))||0,FMIN,FMAX)*10)/10;
-  if(!SF.f.trim()||!n||!tx){C.say("Preencha frequência, nome e texto.");return}
+ else if(a=="sedit"){const s=R.st.find(x=>x.id==id);if(s){SF={id,f:String(s.f).replace(".",","),n:s.n,tx:s.tx,morse:!!s.morse,loop:!!s.loop,dur:s.dur?String(s.dur):"",to:s.to||"",au:s.au||"",bg:s.bg||"",voz:s.voz||"1",arq:s.arq||""};C.draw()}}
+ else if(a=="sno"){SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:"",to:"",au:"",bg:"",voz:"1",arq:""};C.draw()}
+ else if(a=="ssave"){const n=SF.n.trim(),tx=SF.tx.trim()||(SF.au||SF.bg?"…transmissão de áudio…":""),f=Math.round(clamp(parseFloat(String(SF.f).replace(",","."))||0,FMIN,FMAX)*10)/10;
+  if(!SF.f.trim()||!n||!tx){C.say("Preencha frequência, nome e texto (ou anexe um áudio).");return}
   const dur=parseInt(SF.dur)||0,exp=dur?Date.now()+dur*1000:0;
-  const eid=SF.id;
+  const eid=SF.id,som={au:SF.au,arq:SF.arq,bg:SF.bg,voz:SF.voz},velho=R.st.find(x=>x.id==eid)?.au;
+  if(velho&&velho!==som.au)C.db().doc("audio/"+velho).del().catch(()=>{});
   save(r=>{
    if(eid){
     const s=r.st.find(x=>x.id==eid);
-    if(s){Object.assign(s,{f,n,tx,morse:!!SF.morse,loop:!!SF.loop,to:SF.to||""});
+    if(s){Object.assign(s,{f,n,tx,morse:!!SF.morse,loop:!!SF.loop,to:SF.to||"",...som});
      if(dur){s.dur=dur;s.exp=exp}else{delete s.dur;delete s.exp}}
    }else{
-    const st={id:uid(),f,n,tx,on:true,morse:!!SF.morse,loop:!!SF.loop,to:SF.to||""};
+    const st={id:uid(),f,n,tx,on:true,morse:!!SF.morse,loop:!!SF.loop,to:SF.to||"",...som};
     if(dur){st.dur=dur;st.exp=exp}
     r.st.push(st);
    }
   });
-  SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:"",to:""};C.draw()}
+  SF={id:"",f:"",n:"",tx:"",morse:false,loop:false,dur:"",to:"",au:"",bg:"",voz:"1",arq:""};C.draw()}
 },true);
 
 document.addEventListener("input",e=>{const t=e.target,D=t.dataset||{};if(!C)return;
@@ -523,4 +544,4 @@ document.addEventListener("change",e=>{const t=e.target,D=t.dataset||{};if(!C)re
  if(D.rxi&&C.master())save(()=>{})});
 document.addEventListener("keydown",e=>{if(e.key=="Escape"&&open)closeRx()});
 
-return{init,sync,tools,layer,panel,mapClick,getGroupAt:()=>R.at?{...R.at}:null,setGroupAt:(x,y)=>save(r=>{r.at=(x==null||y==null)?null:{x,y}}),getData:()=>JSON.parse(JSON.stringify(R)),setData:d=>save(r=>{Object.assign(r,R0(),d||{})})}})();
+return{resetMode(){mode="pin";zs=null;zmv=false},init,sync,tools,layer,panel,mapClick,getGroupAt:()=>R.at?{...R.at}:null,setGroupAt:(x,y)=>save(r=>{r.at=(x==null||y==null)?null:{x,y}}),getData:()=>JSON.parse(JSON.stringify(R)),setData:d=>save(r=>{Object.assign(r,R0(),d||{})})}})();

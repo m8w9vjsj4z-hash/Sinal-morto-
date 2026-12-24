@@ -37,6 +37,7 @@ const TWO_HAND=new Set([
 function handsOf(i){
  if(!i||!WPN.includes(i.c))return 0;
  if(i.h===1||i.h===2)return i.h;
+ if(SMCAT.HANDS[i.n])return SMCAT.HANDS[i.n];
  const k=SMICON.norm(i.n);
  if(ONE_HAND.has(k))return 1;
  if(TWO_HAND.has(k))return 2;
@@ -157,7 +158,7 @@ const fmtH=h=>String(((+h||0)%24+24)%24).padStart(2,"0")+":00";
 
 let db,ed=null,ready=false,pend=false,msg="",msgT=null,codeVal="",pick=null;
 let docs={},plain={},sec={},mh=null,grp=grp0();
-let master=false,me=null,myCode=null,sel="akira",cat="all",tab="bag",busy=0,dirty=false,q=Promise.resolve(),rid=0;
+let master=false,me=null,myCode=null,sel=Object.keys(P)[0],cat="all",tab="bag",busy=0,dirty=false,q=Promise.resolve(),rid=0;
 let f=blankF(),g={t:"",v:"",k:"-",vn:"",vc:"",cc:""},mSearch="",bagSearch="",fxPrev=false,mtab="mesa",gtab="eqp";
 let undoSnap=null,undoT=null;
 let gaSel=new Set(Object.keys(P)),gaStat="pv",gaCond="sangrando",gaItem="";
@@ -238,7 +239,7 @@ const infStageOf=cs=>{let m=0;for(const c of cs){if(c=="infectado3")m=Math.max(m
 const ROM=["","I","II","III"];
 const condLabel=c=>c=="infectado1"?"Infectado I":(c=="infectado2"||c=="infectado")?"Infectado II":c=="infectado3"?"Infectado III":(CONDS[c]?.l||c);
 const allModels=()=>[
- ...(grp.modelos||[]).map(m=>({id:"c:"+m.id,cid:m.id,custom:true,n:m.n,c:m.c||"outro",s:m.s||0,fo:m.fo||0,se:m.se||0,so:m.so||0,v:m.v||0,e:m.e||"",ic:m.ic||"",desc:m.desc||"",ov:!!m.ov,h:m.h||""})),
+ ...(grp.modelos||[]).map(m=>({id:"c:"+m.id,cid:m.id,custom:true,n:m.n,c:m.c||"outro",s:m.s||0,fo:m.fo||0,se:m.se||0,so:m.so||0,v:m.v||0,e:m.e||"",ic:m.ic||"",desc:m.desc||"",ov:!!m.ov,h:m.h||"",bs:m.bs||"",durMax:m.durMax||0})),
  ...T.map((x,i)=>({id:"t:"+i,custom:false,n:x[0],c:x[1],s:x[2],fo:x[3],se:x[4],so:0,v:x[5]||0,e:x[6]||"",ic:"",desc:x[7]||"",ov:false}))
 ];
 
@@ -261,7 +262,8 @@ const qualTag=i=>i.qual=="cal"?`<span class="tag cal-tag">CALIBRADA</span>`:i.qu
 const rar=i=>i.c=="unica"?"un":(i.v||0)>=2000?"r-r":(i.v||0)>=500?"r-u":"";
 const SEEN=new Set();let tabFx=false;
 const ACCD={akira:"#d9531e",leo:"#5b8c3a",parke:"#3a7ca5",ash:"#9a5fb0",paulo:"#c4821f"},ACCS=["#d9531e","#c4821f","#5b8c3a","#3a7ca5","#9a5fb0","#c0392b"];
-const accFor=id=>{let v=null;try{v=localStorage.getItem("smacc:"+id)}catch(_){}return v||ACCD[id]||ACCS[1]};
+SMCAT.ACC_BASE=ACCD;
+const accFor=id=>{let v=null;try{v=localStorage.getItem("smacc:"+id)}catch(_){}return v||SMCAT.ACC[id]||ACCD[id]||ACCS[1]};
 const swatches=()=>`<div class="swatches"><span>Sua cor</span>${ACCS.map(c=>`<button class="sw ${c==accFor(me)?"sel":""}" data-a="tema" data-id="${c}" style="background:${c}" aria-label="Cor"></button>`).join("")}</div>`;
 let eqFlashId="",lastDia=null;
 const barPrev={};
@@ -307,7 +309,7 @@ function fxUpdate(){
  const blkScreen=blk&&(!master||fxPrev);
  B.toggle("fx-blackout",blkScreen);
  const {cl,tod}=applyEnv();
- SMFX.sync(cl,tod,csBase,pvLow,fomeLow,pvZero,estZero,infSt,pvRatio,fid,sleepLv,estLv);
+ document.body.style.setProperty("--dano",Math.max(0,1-2*(pvRatio??1)));SMFX.sync(cl,tod,csBase,pvLow,fomeLow,pvZero,estZero,infSt,pvRatio,fid,sleepLv,estLv);
 }
 function checkAfReveal(){
  if(master||!me||tab!="afe"||!plain[me])return;
@@ -385,12 +387,12 @@ function itm(i,m){const u=i.c=="unica",um=uMeta(i),hd=healDie(i.n),sg=sleepGain(
  const isRain=grp.clima=="chuva"||grp.clima=="tempestade";
  const kn=SMICON.norm(i.n);
  const canRain=isRain&&i.c=="vazio"&&(kn=="garrafa vazia"||kn=="galao vazio");
- return `<div class="it ${u?"un"+(um?" un-u":""):rar(i)}${i.eq||i.worn?" eq-on":""}${eqFlashId==i.id?" eq-flash":""}${SEEN.has(i.id)?"":" new"}" data-iid="${E(i.id)}"${uStyle(i)}>${ic(i)}<div class="g"><b>${E(i.n)}</b> <span class="tag${lowMuni?" red":""}">×${N(i.q)}</span>${uTags(i)}${qualTag(i)}${WPN.includes(i.c)?`<span class="tag hand-tag">${handsOf(i)==1?"1 MÃO":"2 MÃOS"}</span>`:""}${bs?`<span class="tag hand-tag">${E(BODY_SLOTS[bs])}</span>`:""}${i.eq?`<span class="tag gold">${handsOf(i)==1?"NA MÃO (1)":"NA MÃO (2)"}</span>`:""}${i.worn?`<span class="tag gold">VESTINDO</span>`:""}${du?`<span class="tag ${du.cls}">${du.cur}/${du.max} · ${du.lab}</span>`:""}${i.ov?'<span class="tag ovf">SACIA+</span>':""}${hd?`<span class="tag">cura 1d${hd} PV</span>`:""}<br><span class="dim">${N(i.s)} slot${i.s==1?"":"s"}${i.q>1?" · "+N(r2(i.s*i.q))+" no total":""}</span>${descTxt?`<div class="it-desc">${E(descTxt)}</div>`:""}<div>${i.fo?`<span class="tag">+${N(i.fo)} fome</span>`:""}${i.se?`<span class="tag">+${N(i.se)} sede</span>`:""}${sg?`<span class="tag sleep">+${N(sg)} sono</span>`:""}${isSleepGear(i)?`<span class="tag sleep">Descanso</span>`:""}${i.v?`<span class="tag">${N(i.v*i.q)} sucata</span>`:""}</div></div><div class="col">${WPN.includes(i.c)?`<button data-a="eqp" data-id="${E(i.id)}">${i.eq?"Guardar":"Equipar"}</button>`:""}${bs?`<button data-a="wear" data-id="${E(i.id)}">${i.worn?"Tirar":"Vestir"}</button>`:""}${du?`<div class="two"><button data-a="dur-" data-id="${E(i.id)}"${du.cur<=0?" disabled":""}>Dano −1</button><button data-a="dur+" data-id="${E(i.id)}"${du.cur>=du.max?" disabled":""}>${m?"+1":"Reparar"}</button></div>`:""}${canRain?`<button class="p" data-a="rainfill" data-id="${E(i.id)}"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-drop"/></svg> Coletar chuva</button>`:""}${canUse?`<button data-a="eat" data-id="${E(i.id)}">${i.c=="alim"?"Consumir":"Usar"}</button>`:i.c=="muni"?`<div class="two">${m?`<button data-a="q+" data-id="${E(i.id)}">+1</button>`:""}<button data-a="q-" data-id="${E(i.id)}">−1</button><button data-a="q5" data-id="${E(i.id)}">−5</button></div>`:`<div class="two">${m?`<button data-a="q+" data-id="${E(i.id)}" aria-label="Aumentar">+</button>`:""}${m||i.q>1?`<button data-a="q-" data-id="${E(i.id)}" aria-label="Diminuir">−</button>`:""}</div>`}${isCraftMuni&&i.q<=15?`<button class="${lowMuni?"p":""}" data-a="askmuni" data-id="${E(i.n)}">${lowMuni?"Pedir munição!":"Pedir munição"}</button>`:""}${m?`<button data-a="edit" data-id="${E(i.id)}">Editar</button><button data-a="dup" data-id="${E(i.id)}">Duplicar</button>`:""}${m&&i.v?`<button data-a="dis" data-id="${E(i.id)}">Desmontar</button>`:""}<button data-a="snd" data-id="${E(i.id)}">Enviar</button><button data-a="del" data-id="${E(i.id)}">Descartar</button></div></div>`}
+ return `<div class="it ${u?"un"+(um?" un-u":""):rar(i)}${i.eq||i.worn?" eq-on":""}${eqFlashId==i.id?" eq-flash":""}${SEEN.has(i.id)?"":" new"}" data-iid="${E(i.id)}" data-s="${i.s*i.q}"${uStyle(i)}>${ic(i)}<div class="g"><b>${E(i.n)}</b> <span class="tag${lowMuni?" red":""}">×${N(i.q)}</span>${uTags(i)}${qualTag(i)}${WPN.includes(i.c)?`<span class="tag hand-tag">${handsOf(i)==1?"1 MÃO":"2 MÃOS"}</span>`:""}${bs?`<span class="tag hand-tag">${E(BODY_SLOTS[bs])}</span>`:""}${i.eq?`<span class="tag gold">${handsOf(i)==1?"NA MÃO (1)":"NA MÃO (2)"}</span>`:""}${i.worn?`<span class="tag gold">VESTINDO</span>`:""}${du?`<span class="tag ${du.cls}">${du.cur}/${du.max} · ${du.lab}</span>`:""}${i.ov?'<span class="tag ovf">SACIA+</span>':""}${hd?`<span class="tag">cura 1d${hd} PV</span>`:""}<br><span class="dim">${N(i.s)} slot${i.s==1?"":"s"}${i.q>1?" · "+N(r2(i.s*i.q))+" no total":""}</span>${descTxt?`<div class="it-desc">${E(descTxt)}</div>`:""}<div>${i.fo?`<span class="tag">+${N(i.fo)} fome</span>`:""}${i.se?`<span class="tag">+${N(i.se)} sede</span>`:""}${sg?`<span class="tag sleep">+${N(sg)} sono</span>`:""}${isSleepGear(i)?`<span class="tag sleep">Descanso</span>`:""}${i.v?`<span class="tag">${N(i.v*i.q)} sucata</span>`:""}</div></div><div class="col">${WPN.includes(i.c)?`<button data-a="eqp" data-id="${E(i.id)}">${i.eq?"Guardar":"Equipar"}</button>`:""}${bs?`<button data-a="wear" data-id="${E(i.id)}">${i.worn?"Tirar":"Vestir"}</button>`:""}${du?`<div class="two"><button data-a="dur-" data-id="${E(i.id)}"${du.cur<=0?" disabled":""}>Dano −1</button><button data-a="dur+" data-id="${E(i.id)}"${du.cur>=du.max?" disabled":""}>${m?"+1":"Reparar"}</button></div>`:""}${canRain?`<button class="p" data-a="rainfill" data-id="${E(i.id)}"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-drop"/></svg> Coletar chuva</button>`:""}${canUse?`<button data-a="eat" data-id="${E(i.id)}">${i.c=="alim"?"Consumir":"Usar"}</button>`:i.c=="muni"?`<div class="two">${m?`<button data-a="q+" data-id="${E(i.id)}">+1</button>`:""}<button data-a="q-" data-id="${E(i.id)}">−1</button><button data-a="q5" data-id="${E(i.id)}">−5</button></div>`:`<div class="two">${m?`<button data-a="q+" data-id="${E(i.id)}" aria-label="Aumentar">+</button>`:""}${m||i.q>1?`<button data-a="q-" data-id="${E(i.id)}" aria-label="Diminuir">−</button>`:""}</div>`}${isCraftMuni&&i.q<=15?`<button class="${lowMuni?"p":""}" data-a="askmuni" data-id="${E(i.n)}">${lowMuni?"Pedir munição!":"Pedir munição"}</button>`:""}${m?`<button data-a="edit" data-id="${E(i.id)}">Editar</button><button data-a="dup" data-id="${E(i.id)}">Duplicar</button>`:""}${m&&i.v?`<button data-a="dis" data-id="${E(i.id)}">Desmontar</button>`:""}${window.SMFITA?.achar(i.n)?`<button class="p" data-a="fita" data-fita="${E(i.n)}">Ouvir fita</button>`:""}${SMICON.norm(i.n)=="polaroide"?`<button class="p" data-a="fita" data-pola="1">Olhar a foto</button>`:""}<button data-a="snd" data-id="${E(i.id)}">Enviar</button><button data-a="del" data-id="${E(i.id)}">Descartar</button></div></div>`}
 function sendBox(i){return `<div class="card"><div class="lab">Enviar ${E(i.n)}</div><label class="dim" for="sq">Quantidade (tem ${N(i.q)})</label><input id="sq" data-sq inputmode="numeric" value="${E(snd.q)}"><p class="dim">Para quem?</p><div class="chips">${Object.keys(P).filter(k=>k!=who()).map(k=>`<button data-a="give" data-id="${k}">${P[k]}</button>`).join("")}<button data-a="nosnd">Cancelar</button></div></div>`}
 
 function inbox(){const me_=who(),L=Object.entries(entr).filter(([k,e])=>!e.done&&!taken.has(k)&&(e.to==me_||e.from==me_));
  if(!L.length)return"";
- return `<div class="card"><div class="lab">Entregas</div>${L.map(([k,e])=>{const inc=e.to==me_;return `<div class="it"><div class="g"><b>${N(e.qty)}× ${E(e.item.n)}</b>${qualTag(e.item)}<br><span class="dim">${inc?(e.back?"devolvido por "+E(P[e.from]):"de "+E(P[e.from])):"esperando "+E(P[e.to])} · ${N(r2(e.item.s*e.qty))} slots</span>${e.item.desc?`<div class="it-desc">${E(e.item.desc)}</div>`:""}</div><div class="col">${inc?`<button class="p" data-a="acc" data-id="${E(k)}">Aceitar</button>${e.back?"":`<button data-a="rej" data-id="${E(k)}">Recusar</button>`}`:e.back?"":`<button data-a="undo" data-id="${E(k)}">Cancelar</button>`}</div></div>`}).join("")}${m?`<button data-a="resetcargos" style="width:100%;margin-top:8px">Voltar todos para Membro</button>`:""}</div>`}
+ return `<div class="card"><div class="lab">Entregas</div>${L.map(([k,e])=>{const inc=e.to==me_;return `<div class="it"><div class="g"><b>${N(e.qty)}× ${E(e.item.n)}</b>${qualTag(e.item)}<br><span class="dim">${inc?(e.back?"devolvido por "+E(P[e.from]):"de "+E(P[e.from])):"esperando "+E(P[e.to])} · ${N(r2(e.item.s*e.qty))} slots</span>${e.item.desc?`<div class="it-desc">${E(e.item.desc)}</div>`:""}</div><div class="col">${inc?`<button class="p" data-a="acc" data-id="${E(k)}">Aceitar</button>${e.back?"":`<button data-a="rej" data-id="${E(k)}">Recusar</button>`}`:e.back?"":`<button data-a="undo" data-id="${E(k)}">Cancelar</button>`}</div></div>`}).join("")}</div>`}
 
 function saquePlayer(){
  const S=grp.saque||[];if(!grp.saqueOn||!S.length)return"";
@@ -574,7 +576,7 @@ async function txG(fn){const r=fn(grp);if(typeof r=="string"){say(r);return fals
 function equipeCard(m){
  return `${m?`<div class="card"><div class="lab">Nome do grupo</div><div class="row"><input id="g-gn" data-g="gn" maxlength="40" placeholder="Nome do grupo" value="${E(g.gn===undefined?GN():g.gn)}"><button class="p" data-a="gname" style="width:auto">Salvar</button></div></div>`:""}
  <div class="card"><div class="lab">Equipe e cargos</div>${m?`<p class="dim">O cargo decide que nível de munição cada um fabrica na Oficina e quanto desconto tem.</p>`:""}
- ${Object.keys(P).map(k=>{const c=SMOF.cargoOf(k),C=CARGOS[c];return `<div class="cod">${av(k,"mini")}<div class="g"><b>${E(P[k])}</b><br><span class="dim">${E(C.x)}</span></div>${m?`<select data-cargo="${k}" aria-label="Cargo de ${E(P[k])}" style="width:auto;max-width:44%">${Object.entries(CARGOS).map(([id,v])=>`<option value="${id}" ${id==c?"selected":""}>${E(v.l)}</option>`).join("")}</select>`:`<span class="tag gold">${E(C.l)}</span>`}</div>`}).join("")}</div>`}
+ ${Object.keys(P).map(k=>{const c=SMOF.cargoOf(k),C=CARGOS[c];return `<div class="cod">${av(k,"mini")}<div class="g"><b>${E(P[k])}</b><br><span class="dim">${E(C.x)}</span></div>${m?`<select data-cargo="${k}" aria-label="Cargo de ${E(P[k])}" style="width:auto;max-width:44%">${Object.entries(CARGOS).map(([id,v])=>`<option value="${id}" ${id==c?"selected":""}>${E(v.l)}</option>`).join("")}</select>`:`<span class="tag gold">${E(C.l)}</span>`}</div>`}).join("")}${m?`<button data-a="resetcargos" style="width:100%;margin-top:8px">Voltar todos para Membro</button>`:""}</div>`}
 
 function gv(m){const L=[...(grp.log||[])].reverse(),V=grp.veic||[];
  const h=typeof grp.hora==="number"?grp.hora:14,cl=CLIMAS[grp.clima]?grp.clima:"limpo";
@@ -607,8 +609,8 @@ function gv(m){const L=[...(grp.log||[])].reverse(),V=grp.veic||[];
  const eqpBlock=`<div class="card" style="text-align:center"><svg class="sig" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6C19 6 11 15 11 27c0 7 3 12 8 15v8h6v-4h4v4h6v-4h4v4h6v-8c5-3 8-8 8-15C53 15 45 6 32 6z"/><circle cx="23" cy="28" r="5"/><circle cx="41" cy="28" r="5"/><path d="M32 34l-3.5 7h7zM3 20a40 40 0 0 0 0 24M8 25a28 28 0 0 0 0 14M61 20a40 40 0 0 1 0 24M56 25a28 28 0 0 1 0 14"/></svg><h2>${E(GN())}</h2><div class="dim">SUCATA DO GRUPO</div><div class="big ${saldo()<0?"red":""}">${N(saldo())}</div></div>
  ${equipeCard(m)}
  <div class="card"><div class="lab">Anotações</div>${m||canPay(me)?`<input id="g-t" data-g="t" placeholder="Ex.: Compramos perna de metal" value="${E(g.t)}"><div class="row"><input id="g-v" data-g="v" placeholder="Valor (10 mil)" value="${E(g.v)}"><select id="g-k" data-g="k"><option value="-" ${g.k=="-"?"selected":""}>Gasto</option><option value="+" ${g.k=="+"?"selected":""}>Ganho</option></select></div><button class="p" data-a="la" style="width:100%">Registrar</button>`:""}
- ${L.map(x=>`<div class="it"><div class="g">${E(x.t)}</div><b class="${x.v<0?"red":"ok"}">${x.v<0?"−":"+"}${N(Math.abs(x.v))}</b>${m?`<button data-a="lx" data-id="${E(x.id)}" aria-label="Remover">×</button>`:""}</div>`).join("")||`<p class="dim">Nenhuma anotação ainda.</p>`}</div>`;
- const baseBlock=SMBASE.baseChestCard(m)+SMBASE.vehiclesCard(m)+SMBASE.shelterCard(m);
+ ${L.filter(x=>m||grp.arvLib||!String(x.id).startsWith("arv-")).map(x=>`<div class="it"><div class="g">${E(x.t)}</div><b class="${x.v<0?"red":"ok"}">${x.v<0?"−":"+"}${N(Math.abs(x.v))}</b>${m?`<button data-a="lx" data-id="${E(x.id)}" aria-label="Remover">×</button>`:""}</div>`).join("")||`<p class="dim">Nenhuma anotação ainda.</p>`}</div>`;
+ const baseBlock=SMARV.card()+SMBASE.baseChestCard(m)+SMBASE.vehiclesCard(m);
  const facBlock=SMBASE.factionsCard(m);
  if(!m){
   return `<div class="chips">
@@ -660,7 +662,64 @@ function afv(d){
 
 const ATN=["Força","Agilidade","Resistência","Inteligência","Compostura"],ATI=["for","agi","res","int","com"],ATM={"Força":"for","Agilidade":"agi","Resistência":"res","Inteligência":"int","Compostura":"com","Barulho":"bar"};
 const ATR={akira:[14,14,6,6,14],parke:[8,12,8,5,3],ash:[0,13,7,14,14],leo:[8,14,8,14,4],paulo:[0,8,6,6,5]};
-const atrOf=id=>{const a=plain[id]?.atr;return Array.isArray(a)&&a.length==5?a:(ATR[id]||[0,0,0,0,0])};
+SMCAT.ATR_BASE=ATR;
+/* escala nova: 0 a +3. Fichas salvas na escala antiga (sem atrV) são convertidas ao ler. */
+const atrConv=v=>v>=11?3:v>=7?2:v>=3?1:0;
+const atrOf=id=>{const d=plain[id],a=d?.atr,ok=Array.isArray(a)&&a.length==5;
+ if(!ok&&SMCAT.ATR[id])return SMCAT.ATR[id];
+ return ok&&d.atrV==2?a:(ok?a:(SMCAT.ATR[id]||ATR[id]||[0,0,0,0,0])).map(atrConv)};
+/* Perícias: não são presas a atributo. Cada perícia vai de 0 a +2. */
+const PER=[
+ ["porrada","Porrada","briga com as mãos e armas brancas"],
+ ["arrombar","Arrombar","portas, grades e tábuas"],
+ ["carga","Carga","levantar peso, arrastar um ferido"],
+ ["escalada","Escalada","subir muros e prédios em ruína"],
+ ["pontaria","Pontaria","armas de fogo, arco e arremesso"],
+ ["furtividade","Furtividade","passar sem fazer barulho"],
+ ["corrida","Corrida","correr, disparar, perseguir e fugir"],
+ ["pilotagem","Pilotagem","carro, moto e barco"],
+ ["imunidade","Imunidade","infecção, veneno e comida estragada"],
+ ["folego","Fôlego","nadar, prender a respiração e aguentar esforço longo"],
+ ["privacao","Privação","fome, sede, frio e sono"],
+ ["casca","Casca Grossa","aguentar dor e ferimento"],
+ ["medicina","Medicina","estancar, tratar e diagnosticar"],
+ ["gambiarra","Gambiarra","mecânica, elétrica e rádio"],
+ ["vasculhar","Vasculhar","achar suprimentos e pistas"],
+ ["sobrevivencia","Sobrevivência","caça, água, rastros e abrigo"],
+ ["nervos","Nervos","aguentar pânico e horror"],
+ ["labia","Lábia","negociar, convencer e mentir"],
+ ["intimidacao","Intimidação","ameaçar e impor respeito"],
+ ["intuicao","Intuição","perceber perigo e mentira"]
+];
+const PER_PTS=12;
+let perPick={},perUse="";
+/* escolhas de versões anteriores (sem perV) não valem: o jogador distribui de novo */
+const perOf=id=>plain[id]?.perV==2?plain[id].per||{}:{};
+const perUsed=()=>Object.values(perPick).reduce((t,v)=>t+v,0);
+function perChoice(){
+ const d=plain[me];if(!d||(d.perOk&&d.perV==2))return"";
+ const left=PER_PTS-perUsed();
+ return `<div class="card"><div class="lab">Distribua ${PER_PTS} pontos (restam ${left})</div><p class="dim">Toque para pôr +1, toque de novo para +2, mais uma vez para zerar. Máximo +2 por perícia. Depois de confirmar não dá para trocar.</p>
+ ${PER.map(([k,n,x])=>`<button data-a="perpick" data-id="${k}" class="${perPick[k]?"p":""}" style="width:100%;text-align:left;margin-top:6px"><b>${n}${perPick[k]?" +"+perPick[k]:""}</b><br><small>${x}</small></button>`).join("")}
+ <button class="p" data-a="perok" style="width:100%;margin-top:10px" ${left==0?"":"disabled"}>Confirmar minhas perícias</button></div>`;
+}
+function perDice(id){
+ const p=perOf(id),mine=PER.filter(([k])=>p[k]),rest=PER.filter(([k])=>!p[k]);
+ const chip=([k,n])=>`<button data-a="peruse" data-id="${k}" class="${perUse==k?"on":""}">${n}${p[k]?" +"+p[k]:""}</button>`;
+ return `<p class="dim" style="margin:0 0 4px">1. Toque na perícia (se for usar). 2. Toque no atributo.</p>
+ <div class="chips" style="flex-wrap:wrap">${mine.map(chip).join("")||'<span class="dim">Nenhuma perícia treinada.</span>'}</div>
+ <details class="m-list" data-dk="per-rest"><summary>Outras perícias (sem bônus)</summary><div class="chips" style="flex-wrap:wrap">${rest.map(chip).join("")}</div></details>`;
+}
+function perMaster(id){
+ const p=perOf(id),d=plain[id];
+ return `<div class="card"><details class="m-list" data-dk="md-per" style="border:0;margin:0;padding:0"><summary>Perícias de ${E(P[id])} (${Object.keys(p).length})${d?.perOk&&d.perV==2?"":" · jogador ainda não escolheu"}</summary>
+ ${PER.map(([k,n,x])=>`<div class="cod"><div class="g"><b>${n}</b><br><span class="dim">${x}</span></div><select data-per="${k}" aria-label="${n}" style="width:auto">${[0,1,2].map(v=>`<option value="${v}" ${(p[k]||0)==v?"selected":""}>${v?"+"+v:"Não tem"}</option>`).join("")}</select></div>`).join("")}</details></div>`;
+}
+document.addEventListener("change",e=>{
+ const k=e.target.dataset?.per;if(!k||!master)return;
+ const v=+e.target.value,n=PER.find(x=>x[0]==k)[1];e.target.blur();
+ mod(d=>{const per=d.perV==2?{...d.per}:{};if(v)per[k]=v;else delete per[k];if(d.perV!=2)d.perOk=false;d.per=per;d.perV=2;note(d,v?`Perícia ${n}: +${v}`:`Perdeu a perícia ${n}`)});
+});
 const seen=new Set();let rolls={},dm=0,npcOn=true,dtab="dice";
 
 function dicev(id){
@@ -683,10 +742,11 @@ function dicev(id){
   return `<div class="it ${i.c=="unica"?"un"+(um?" un-u":""):rar(i)} eq-on"${uStyle(i)}>${ic(i)}<div class="g"><b>${E(i.n)}</b> ${uTags(i)}<span class="tag hand-tag">${handsOf(i)==1?"1 MÃO":"2 MÃOS"}</span>${amBadge}${i.desc?`<div class="it-desc">${E(i.desc)}</div>`:""}</div><div class="col">${ai!=null?`<button class="p" data-a="roll" data-id="${ai}">Rolar ${um.atr}</button>`:""}${fireBtns}</div></div>`;
  }).join("")}</div>`:"";
  const top=npc?"":`${wpnCard}<div class="card"><div class="lab">Dados de ${E(P[id])}</div>${secBtn}${ov?`<div class="over-rp">Sobrecarregado (+${N(r2(tot(d).s-d.cap))} slots) — risco em Agilidade e Barulho.</div>`:""}${sl.stim>0?`<div class="over-rp stim-rp">Estimulado (${sl.stim}h restantes) — segurando o sono; rebote ao acabar.</div>`:slv>=3?`<div class="over-rp sleep-rp">DELÍRIO DE INSÔNIA (${sl.awake}h acordado) — alucinações ativas, exaustão crítica!</div>`:slv==2?`<div class="over-rp sleep-rp">Virado (${sl.awake?sl.awake+"h acordado · ":""}${N(sl.so)}/${N(sl.soM)} sono) — micro-cochilos e reflexos comprometidos.</div>`:slv==1?`<div class="over-rp sleep-rp">Sonolento (${N(sl.so)}/${N(sl.soM)} sono) — atenção reduzida.</div>`:""}${cs.length?`<div class="cond-tags" style="margin:6px 0">${cs.map(c=>{const b=condBase(c);return `<span class="ctag${CONDS[b]?" ct-"+b:""}">${E(condLabel(c))}</span>`}).join("")}</div>`:""}<div class="chips">${[["Desvantagem",-1],["Normal",0],["Vantagem",1]].map(([n,v])=>`<button data-a="dm" data-id="${v}" class="${dm==v?"on":""}">${n}</button>`).join("")}</div>
+ ${perDice(id)}
  <div class="dice">${ATN.map((n,i)=>`<button data-a="roll" data-id="${i}"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-${ATI[i]}"/></svg><span>${n}</span><b>${fmtMod(a[i])}</b></button>`).join("")}<button data-a="roll" data-id="noise" class="noise"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-bar"/></svg><span>Teste de barulho</span><b>${fmtNb}</b></button></div></div>`;
  return `${npc?`<div class="card"><div class="lab">Dado de NPC</div>${secBtn}<input data-g="npc" maxlength="30" placeholder="Nome do NPC (obrigatório)" value="${E(g.npc||"")}"><p class="dim">Vantagem e desvantagem valem no d20.</p><div class="chips">${[["Desvantagem",-1],["Normal",0],["Vantagem",1]].map(([n,v])=>`<button data-a="dm" data-id="${v}" class="${dm==v?"on":""}">${n}</button>`).join("")}</div></div>`:top}
  <div class="card"><div class="lab">Outros dados</div><div class="chips">${[4,6,8,10,12,20,100].map(n=>`<button data-a="free" data-id="1d${n}">d${n}</button>`).join("")}</div><div class="row"><input class="g" data-g="dx" placeholder="Ex.: 3d6+2" value="${E(g.dx||"")}"><button class="p" data-a="free">Rolar</button></div></div>
- <div class="card"><div class="lab">Rolagens da mesa</div>${L.map(r=>`<div class="cod"><span class="ai"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-${ATM[r.k]||(String(r.k).startsWith("Cura")?"pv":"dice")}"/></svg></span><div class="g"><b>${E(r.nm?r.nm+" (NPC)":P[r.who]||"")}</b> ${E(r.k)}${r.sec?' <span class="tag sec-tag">SECRETA</span>':""}<br><span class="dim">${E(r.x)}</span></div>${r.sec&&master?`<button class="mini-b" data-a="revroll" data-id="${E(r.sid||r.t)}">Revelar</button>`:""}<span class="big">${E(r.r)}</span></div>`).join("")||`<p class="dim">Ninguém rolou ainda.</p>`}</div>`}
+ <div class="card"><div class="lab">Rolagens da mesa</div>${L.map(r=>`<div class="cod"><span class="ai"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-${ATM[String(r.k).split(" + ")[0]]||(String(r.k).startsWith("Cura")?"pv":"dice")}"/></svg></span><div class="g"><b>${E(r.nm?r.nm+" (NPC)":P[r.who]||"")}</b> ${E(r.k)}${r.sec?' <span class="tag sec-tag">SECRETA</span>':""}<br><span class="dim">${E(r.x)}</span></div>${r.sec&&master?`<button class="mini-b" data-a="revroll" data-id="${E(r.sid||r.t)}">Revelar</button>`:""}<span class="big">${E(r.r)}</span></div>`).join("")||`<p class="dim">Ninguém rolou ainda.</p>`}</div>`}
 
 function pushRoll(id,e,label,cb){
  if(master&&secRoll){
@@ -699,11 +759,12 @@ function pushRoll(id,e,label,cb){
  enq(()=>db.doc("rolls/"+id).set({l}));
  DICE.play(e,label,cb);
 }
-function roll(id,k){const a0=atrOf(id),noise=k=="noise",mod=noise?-a0[1]:a0[+k],d=()=>1+Math.floor(Math.random()*20),a=[d()];if(dm)a.push(d());
+function roll(id,k){const a0=atrOf(id),noise=k=="noise",pk=noise?null:PER.find(x=>x[0]==perUse),pb=pk?perOf(id)[pk[0]]||0:0,mod=noise?-a0[1]:a0[+k]+pb,d=()=>1+Math.floor(Math.random()*20),a=[d()];if(dm)a.push(d());
  /* no barulho, menos é melhor, então a vantagem fica com o menor dado */
  const hi=noise?dm<0:dm>0,v=hi?Math.max(...a):Math.min(...a),r=v+mod;
  const x="d20 "+(dm?"("+a.join(", ")+") ficou "+v:v)+(mod?(mod>0?" + ":" - ")+Math.abs(mod):"")+(dm?dm>0?" · vantagem":" · desvantagem":"");
- const e={who:id,k:noise?"Barulho":ATN[+k],x,r,a,v,s:20,t:Date.now()};
+ const e={who:id,k:noise?"Barulho":ATN[+k]+(pk?" + "+pk[1]:""),x,r,a,v,s:20,t:Date.now()};
+ if(!noise)perUse="";
  pushRoll(id,e,P[id],()=>{draw();if(!noise&&v==1)SMEV.tremor()})}
 
 function freeRoll(id,txt){const m=String(txt||"").toLowerCase().replace(/\s/g,"").match(/^(\d*)d(\d+)([+-]\d+)?$/),q=m&&+(m[1]||1),n=m&&+m[2],mod=m?+(m[3]||0):0;
@@ -781,6 +842,7 @@ function md(d){
    <div class="atr-ed">${ATN.map((n,i)=>`<div class="cod"><span class="g">${n}</span><button data-a="at-" data-id="${i}">−</button><b class="atr-v">${curAtr[i]>0?"+"+curAtr[i]:curAtr[i]}</b><button data-a="at+" data-id="${i}">+</button></div>`).join("")}
    ${[["pvMax","PV Máx"],["estMax","Estabilidade Máx"],["fomeMax","Fome Máx"],["sedeMax","Sede Máx"],["sonoMax","Sono Máx"]].map(([k,l])=>`<div class="cod"><span class="g">${l}</span><button data-a="mx-" data-id="${k}">−</button><b class="atr-v">${maxOf(d,sel,k)}</b><button data-a="mx+" data-id="${k}">+</button></div>`).join("")}</div>
    <button data-a="atrreset" style="width:100%;margin-top:6px">Restaurar atributos padrão</button></details></div>
+  ${perMaster(sel)}
   <div class="card"><details class="m-list" data-dk="md-cfg" style="border:0;margin:0;padding:0"><summary>Capacidade, sucata e código de ${E(P[sel])}</summary>
    <div class="row" style="margin-top:8px"><label class="g" for="cap">Capacidade da mochila (slots)</label><input id="cap" type="number" min="1" step="0.5" data-cap value="${d.cap}"></div>
    <div class="row" style="margin-top:6px"><span class="g">Mexer na sucata do grupo</span><button data-a="pay" class="${canPay(sel)?"p":""}">${canPay(sel)?"Pode":"Não pode"}</button></div>
@@ -804,7 +866,7 @@ function cods(){
  })()}</div>`}
 
 function mv(){const d=plain[sel];
- const body=tab=="ofic"?`<div class="chips">${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${k==sel?"on":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${SMOF.view()}`:tab=="map"?SMMAP.view():tab=="radio"?SMRX.panel():tab=="notas"?SMNOTAS.view():tab=="dice"?`<div class="chips"><button data-a="dtab" data-id="dice" class="${dtab=="dice"?"on":""}">Dados</button><button data-a="dtab" data-id="comb" class="${dtab=="comb"?"on":""}${SMCOMB.isActive()?" low":""}">Combate${SMCOMB.isActive()?" ●":""}</button></div>${dtab=="comb"?SMCOMB.view():`<div class="chips"><button data-a="npc" class="${npcOn?"on":""}">NPC</button>${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${!npcOn&&k==sel?"on":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${dicev(npcOn?"mestre":sel)}`}`:tab=="grp"?gv(1):tab=="cod"?cods():
+ const body=tab=="ofic"?`<div class="chips">${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${k==sel?"on":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${SMOF.view()}`:tab=="gar"?SMGAR.view():tab=="med"?SMMED.view():tab=="map"?SMMAP.view():tab=="radio"?SMRX.panel():tab=="notas"?SMNOTAS.view():tab=="dice"?`<div class="chips"><button data-a="dtab" data-id="dice" class="${dtab=="dice"?"on":""}">Dados</button><button data-a="dtab" data-id="comb" class="${dtab=="comb"?"on":""}${SMCOMB.isActive()?" low":""}">Combate${SMCOMB.isActive()?" ●":""}</button></div>${dtab=="comb"?SMCOMB.view():`<div class="chips"><button data-a="npc" class="${npcOn?"on":""}">NPC</button>${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${!npcOn&&k==sel?"on":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${dicev(npcOn?"mestre":sel)}`}`:tab=="grp"?gv(1):tab=="cod"?cods()+SMEDIT.botao():
   (tab=="bag"?(()=>{
    const sqCnt=(grp.saque||[]).length;
    const sub=`<div class="chips">
@@ -813,12 +875,12 @@ function mv(){const d=plain[sel];
     <button data-a="mtab" data-id="bag" class="${mtab=="bag"?"on":""}">Mochila</button>
     <button data-a="mtab" data-id="criar" class="${mtab=="criar"?"on":""}">Criar & Saque${sqCnt?` (${sqCnt})`:""}</button>
    </div>`;
-   if(mtab=="mesa")return sub+masterAlerts()+masterOverview()+SMDM.view();
+   if(mtab=="mesa")return sub+masterAlerts()+masterOverview()+SMDM.view()+(window.SMFITA?.painel()||"");
    const pBar=`<div class="chips">${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${k==sel?"on":""} ${warns(plain[k],k).length?"low":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>`;
    const inner=d?md(d):docs[sel]?`<div class="card"><p class="red">Não consegui abrir a ficha de ${E(P[sel])}. Confira o código na aba Códigos.</p></div>`:`<div class="card"><p>${E(P[sel])} ainda não tem ficha.</p><p class="dim">A mochila é cifrada com o código do jogador, então o código nasce junto com a ficha.</p><button class="p" data-a="code" data-id="${sel}">Criar ficha e gerar código</button></div>`;
    return sub+pBar+inner;
   })():`<div class="chips">${Object.keys(P).map(k=>`<button data-a="sel" data-id="${k}" class="${k==sel?"on":""} ${warns(plain[k],k).length?"low":""}">${av(k,"mini")}${P[k]}</button>`).join("")}</div>${d?afv(d):`<div class="card"><p class="dim">${E(P[sel])} ainda não tem ficha aberta.</p></div>`}`);
- return `<div class="row"><b class="g">PAINEL DO MESTRE</b>${grp.blackout?`<button class="mini-b p" data-a="blk" style="margin-right:4px"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-torch"/></svg> APAGÃO ON</button>`:""}<button data-a="out">Sair</button></div>${(()=>{const mb={};const rc=SMOF.readyCount();if(rc)mb.ofic=rc;if(SMCOMB.isActive())mb.dice="rdot";return tabs([["bag","Fichas"],["ofic","Oficina"],["dice","Dados"],["map","Mapa"],["radio","Rádio"],["notas","Notas"],["afe","Afetos"],["grp","Grupo"],["cod","Códigos"]],mb)})()}<div class="${tabFx?"fadein stagger":""}">${body}</div>`}
+ return `<div class="row"><b class="g">PAINEL DO MESTRE</b>${grp.blackout?`<button class="mini-b p" data-a="blk" style="margin-right:4px"><svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-torch"/></svg> APAGÃO ON</button>`:""}<button data-a="out">Sair</button></div>${(()=>{const mb={};const rc=SMOF.readyCount();if(rc)mb.ofic=rc;if(SMCOMB.isActive())mb.dice="rdot";return tabs([["bag","Fichas"],["ofic","Oficina"],["dice","Dados"],["med","Médico"],["gar","Garagem"],["map","Mapa"],["radio","Rádio"],["notas","Notas"],["afe","Afetos"],["grp","Grupo"],["cod","Códigos"]],mb)})()}<div class="${tabFx?"fadein stagger":""}">${body}</div>`}
 
 function lv(){const m=pick=="mestre",n=m?6:4;
  const btn=(k,l)=>`<button data-a="pick" data-id="${k}" class="ava ${k==pick?"on":""}" aria-pressed="${k==pick}" aria-label="${E(l)}" title="${E(l)}">${k=="mestre"?"<b>MESTRE</b>":av(k,"")}</button>`;
@@ -832,7 +894,7 @@ function lv(){const m=pick=="mestre",n=m?6:4;
 
 function view(){
  queueMicrotask(afterDraw);let h="";
- if(!ready)return h+`<p class="dim">Carregando…</p>`;
+ if(!ready)return h+`<svg class="v-load" viewBox="0 0 300 60" aria-hidden="true"><path pathLength="1" d="M0 30h60l10-12 12 26 12-38 12 42 10-18h60l8-10 10 20 8-10h98"/></svg><p class="dim" style="text-align:center">Procurando sinal…</p>`;
  if(master)h+=mv();
  else if(me&&plain[me]){
   const incCount=Object.entries(entr).filter(([k,e])=>!e.done&&!taken.has(k)&&e.to==me).length;
@@ -843,6 +905,7 @@ function view(){
   if(afNew)bdg.afe="rdot";
   const rc=SMOF.readyCount();
   if(rc)bdg.ofic=rc;
+  if(SMMED.abertas())bdg.med=SMMED.abertas();
   if(SMCOMB.isMyTurn())bdg.dice="rdot";
   else if(SMCOMB.isActive())bdg.dice="dot";
   const notifParts=[];
@@ -853,7 +916,8 @@ function view(){
   const scavBan=SMMAP.openScavBanner(me);
   if(scavBan){bdg.map="dot";if(tab!="map")notifParts.push(scavBan)}
   const notif=notifParts.join("");
-  h+=`<div class="row"><b class="g">${E(docs[me]?.name||P[me])}</b><button data-a="out">Sair</button></div>${tabs([["bag","Mochila"],["ofic","Oficina"],["dice","Dados"],["map","Mapa"],["notas","Notas"],["afe","Afetos"],["grp","Grupo"]],bdg)}${notif}<div class="${tabFx?"fadein stagger":""}">${tab=="ofic"?SMOF.view():tab=="map"?SMMAP.view():tab=="dice"?`<div class="chips"><button data-a="dtab" data-id="dice" class="${dtab=="dice"?"on":""}">Dados</button><button data-a="dtab" data-id="comb" class="${dtab=="comb"?"on":""}${SMCOMB.isActive()?" low":""}">Combate${SMCOMB.isActive()?" ●":""}</button></div>${dtab=="comb"?SMCOMB.view():dicev(me)}`:tab=="notas"?SMNOTAS.view():tab=="grp"?gv(0):tab=="afe"?afv(plain[me]):statusCard(plain[me],0)+bag(plain[me],0)}</div>`;
+ if(tab=="med"&&!SMMED.abertas()||tab=="gar"&&!(me=="akira"&&grp.garagemOn))tab="bag";
+  h+=`<div class="row"><b class="g">${E(docs[me]?.name||P[me])}</b><button data-a="out">Sair</button></div>${tabs([["bag","Mochila"],["ofic","Oficina"],["dice","Dados"],...(SMMED.abertas()?[["med","Médico"]]:[]),...(me=="akira"&&grp.garagemOn?[["gar","Garagem"]]:[]),["map","Mapa"],["notas","Notas"],["afe","Afetos"],["grp","Grupo"]],bdg)}${notif}${SMMED.sequela()}${perChoice()}<div class="${tabFx?"fadein stagger":""}">${tab=="ofic"?SMOF.view():tab=="gar"?SMGAR.view():tab=="med"?SMMED.view():tab=="map"?SMMAP.view():tab=="dice"?`<div class="chips"><button data-a="dtab" data-id="dice" class="${dtab=="dice"?"on":""}">Dados</button><button data-a="dtab" data-id="comb" class="${dtab=="comb"?"on":""}${SMCOMB.isActive()?" low":""}">Combate${SMCOMB.isActive()?" ●":""}</button></div>${dtab=="comb"?SMCOMB.view():dicev(me)}`:tab=="notas"?SMNOTAS.view():tab=="grp"?gv(0):tab=="afe"?afv(plain[me]):statusCard(plain[me],0)+bag(plain[me],0)}</div>`;
  }
  else h+=lv();
  if(db===SMDB&&!SMDB.online)h+=`<p class="red">Banco não configurado: salvando só neste aparelho.</p>`;
@@ -896,8 +960,8 @@ function persist(id,d){const own=myCode;let ok=false;return enq(async()=>{const 
  if(!doc||!code)throw new Error("ficha sem código");
  const k=await getKey(id,doc.salt,code),s=await SMC.seal(k.key,d);
  const nd={name:doc.name,salt:doc.salt,hash:doc.hash,v:3,...s};docs[id]=nd;await db.doc("players/"+id).set(nd);ok=true}).then(()=>{if(ok)syncAmmoStock(id,d);return ok})}
-function applyDia(){if(typeof grp.dia==="number")SMRADIO.setDia(grp.dia);fxUpdate()}
-function advanceHours(delta,silent){
+function applyDia(){document.body.dataset.clima=grp.clima||"limpo";if(typeof grp.dia==="number")SMRADIO.setDia(grp.dia);fxUpdate()}
+function advanceHours(delta,silent,rested){
  if(!master||!(delta>0))return;
  const curH=typeof grp.hora==="number"?grp.hora:14,curD=SMRADIO.dia;
  let nh=curH+delta,nd=curD;
@@ -907,7 +971,9 @@ function advanceHours(delta,silent){
  for(const k of Object.keys(P)){
   if(!plain[k])continue;
   const d=clone(plain[k]);
-  const oldAw=Math.max(0,Math.round(d.awake||0)),newAw=oldAw+delta;
+  /* viagem de vários dias: dormiu nas noites do caminho, só conta o último dia acordado */
+  const slept=rested!=null;
+  const oldAw=slept?0:Math.max(0,Math.round(d.awake||0)),newAw=slept?rested:oldAw+delta;
   d.awake=newAw;
   const som=maxOf(d,k,"sonoMax");let cso=d.sono??som;
   const prevStim=Math.max(0,Math.round(d.stim||0));
@@ -960,13 +1026,13 @@ function buildItem(){
  return it;
 }
 function saveModel(it){
- const m={id:uid(),n:it.n,c:it.c,s:it.s,fo:it.fo||0,se:it.se||0,so:it.so||0,v:it.v||0,e:it.e||"",ic:it.ic||"",desc:it.desc||"",ov:!!it.ov,...(it.h?{h:it.h}:{})};
+ const m={id:uid(),n:it.n,c:it.c,s:it.s,fo:it.fo||0,se:it.se||0,so:it.so||0,v:it.v||0,e:it.e||"",ic:it.ic||"",desc:it.desc||"",ov:!!it.ov,...(it.h?{h:it.h}:{}),...(it.bs?{bs:it.bs}:{}),...(it.durMax?{durMax:it.durMax}:{})};
  saveG(o=>{const list=[...(o.modelos||[])],ix=list.findIndex(x=>SMICON.norm(x.n)==SMICON.norm(m.n));
   if(ix>=0)list[ix]={...m,id:list[ix].id};else list.unshift(m);return{...o,modelos:list}});
 }
 function loadModel(id){
  const m=allModels().find(x=>x.id==id);if(!m)return;
- f={...f,n:m.n,c:m.c,s:String(m.s),q:String(clamp(parseInt(f.q)||1,1,999)),v:String(m.v||""),fo:String(m.fo||""),se:String(m.se||""),so:String(m.so||""),e:m.e||"",ic:m.ic||"",desc:m.desc||"",ov:!!m.ov,h:m.h?String(m.h):""};
+ f={...f,n:m.n,c:m.c,s:String(m.s),q:String(clamp(parseInt(f.q)||1,1,999)),v:String(m.v||""),fo:String(m.fo||""),se:String(m.se||""),so:String(m.so||""),e:m.e||"",ic:m.ic||"",desc:m.desc||"",ov:!!m.ov,h:m.h?String(m.h):"",bs:m.bs||"",durMax:m.durMax?String(m.durMax):""};
  mSearch="";pend=false;
  renderIntoApp();
 }
@@ -983,9 +1049,9 @@ async function newCode(k,force=false){
    fome:base.fome??CHAR[k]?.fomeMax??5,sede:base.sede??CHAR[k]?.sedeMax??5,sono:base.sono??5,pv:base.pv??CHAR[k]?.pv??0,est:base.est??CHAR[k]?.est??0,
    fomeMax:maxOf(base,k,"fomeMax"),sedeMax:maxOf(base,k,"sedeMax"),sonoMax:maxOf(base,k,"sonoMax"),
    pvMax:maxOf(base,k,"pvMax"),estMax:maxOf(base,k,"estMax"),
-   ...(base.mxCustom?{mxCustom:true}:{}),
+   ...(base.mxCustom?{mxCustom:true}:{}),...(base.sequela?{sequela:base.sequela}:{}),...(base.tratos?{tratos:base.tratos}:{}),
    awake:base.awake||0,stim:base.stim||0,stimCrash:!!base.stimCrash,col:base.col||[],ofExp:base.ofExp||{},tracos:base.tracos||[],infDays:base.infDays||0,infMax:base.infMax||0,infHold:!!base.infHold,
-   h:base.h||[],af:base.af||[],cond:base.cond||[],notas:base.notas||[],...(base.atr?{atr:base.atr}:{})};
+   ...(base.k7?{k7:base.k7}:{}),...(base.coz!=null?{coz:base.coz}:{}),h:base.h||[],af:base.af||[],cond:base.cond||[],notas:base.notas||[],...(base.atr?{atr:base.atr}:{}),...(base.atrV?{atrV:base.atrV}:{}),...(base.per?{per:base.per}:{}),...(base.perOk?{perOk:true}:{}),...(base.perV?{perV:base.perV}:{})};
   const s=await SMC.seal(key.key,data),nd={name:P[k],salt,hash:key.hash,v:3,...s};
   await db.doc("secrets/"+k).set(await SMC.seal(mk,{code:c}));sec[k]=c;
   await db.doc("players/"+k).set(nd);docs[k]=nd;plain[k]=data;kc[k+"|"+salt+"|"+c]=Promise.resolve(key)});
@@ -999,7 +1065,7 @@ async function refresh(){
   try{out[id]=await SMC.open((await getKey(id,d.salt,code)).key,d)}catch(e){out[id]=null}}));
  if(my!==rid||busy)return;
  for(const k of Object.keys(out)){if(out[k]===null)delete out[k]}
- plain=out;draw()}
+ plain=out;draw();SMMED.sync()}
 
 const remember=(id,code)=>{try{localStorage.setItem("sm2",JSON.stringify({id,code}))}catch(_){}};
 async function login(id,code,silent){
@@ -1086,7 +1152,8 @@ document.addEventListener("click",async e=>{
  if(a=="undomod"){if(!undoSnap||undoSnap.id!=who())return;const snap=undoSnap;clearUndo();plain[snap.id]=snap.data;draw();persist(snap.id,snap.data);say("Ação desfeita.",2500);return}
  if(a=="out"){mk=null;sec={};me=null;myCode=null;master=false;pick=null;tab="bag";plain={};restored=true;msg="";codeVal="";f=blankF();mSearch="";bagSearch="";clearUndo();seenEntr=null;fxPrev=false;afSlamIds=new Set();SMNOTAS.reset(false);try{localStorage.removeItem("sm2")}catch(_){};for(const k in kc)delete kc[k];draw();return}
  if(a=="cat"||a=="tab"||a=="sel"||a=="out")snd=null;
- if(a=="sel"||a=="out"){g={...g,an:"",ad:"",cc:""};bagSearch="";clearUndo();if(f.eid)f=blankF();SMNOTAS.reset(true);SMOF.reset()}
+ if(a=="out")SMMED.fechar();
+ if(a=="sel"||a=="out"){perPick={};perUse="";g={...g,an:"",ad:"",cc:""};bagSearch="";clearUndo();if(f.eid)f=blankF();SMNOTAS.reset(true);SMOF.reset()}
  if(a=="afadd"){const n=(g.an||"").trim();if(!n){say("Escreva o nome da pessoa.");return}
   const x={id:uid(),n,v:0,d:(g.ad||"").trim()};g={...g,an:"",ad:""};return mod(d=>{d.af=[...(d.af||[]),x]})}
  if(a=="af+"||a=="af-")return mod(d=>{const x=(d.af||[]).find(y=>y.id==id);if(x)x.v=clamp(x.v+(a=="af+"?1:-1),-5,5)});
@@ -1181,7 +1248,7 @@ document.addEventListener("click",async e=>{
   note(d,"Preparou 1× Café quente");
  },null,"Preparou café quente");
  if(a=="prepm")return mod(d=>{
-  const i=d.items.find(x=>x.id==id&&i.q>0);if(!i)return;
+  const i=d.items.find(x=>x.id==id&&x.q>0);if(!i)return;
   const it={n:i.n+" (quente)",c:"alim",s:i.s,fo:r2((i.fo||1)+1),se:i.se||0,v:i.v||0,...(i.e?{e:i.e}:{}),ov:true,desc:"Refeição aquecida · mais nutritiva (SACIA+)."};
   drop(d,i);put(d,it,1);note(d,"Aqueceu 1× "+i.n);
  },null,"Aqueceu refeição");
@@ -1197,7 +1264,7 @@ document.addEventListener("click",async e=>{
  if(a=="trpre"){if(!master)return;const p=TRACO_PRESETS[+id];if(!p)return;
   return mod(d=>{if((d.tracos||[]).some(x=>x.n==p.n))return"Já possui este traço.";d.tracos=[...(d.tracos||[]),{id:uid(),...p}];note(d,`${TRACO_TYPES[p.t]}: ${p.n}`)})}
  if(a=="trdel"){if(!master)return;return mod(d=>{d.tracos=(d.tracos||[]).filter(x=>x.id!=id);note(d,"Removeu trauma/traço")})}
- if(a=="ovopen"){sel=id;cat="all";bagSearch="";mtab="stat";draw();return}
+ if(a=="ovopen"){sel=id;cat="all";bagSearch="";mtab="bag";draw();return}
  if(a=="fhands"){f.h=id;draw();return}
  if(a=="fire1"||a=="fire3"){
   const qtd=a=="fire3"?3:1,cur=plain[who()],i0=cur?.items.find(x=>x.id==id);if(!i0)return;
@@ -1254,7 +1321,7 @@ document.addEventListener("click",async e=>{
   if(!targets.length){say("Selecione ao menos um sobrevivente.");return}
   const m=allModels().find(x=>x.id==gaItem);
   if(!m){say("Escolha um item primeiro.");return}
-  const it={n:m.n,c:m.c,s:m.s,v:m.v||0,fo:m.fo||0,se:m.se||0,...(m.so?{so:m.so}:{}),...(m.e?{e:m.e}:{}),...(m.ic?{ic:m.ic}:{}),...(m.desc?{desc:m.desc}:{}),...(m.ov?{ov:true}:{})};
+  const it={n:m.n,c:m.c,s:m.s,v:m.v||0,fo:m.fo||0,se:m.se||0,...(m.so?{so:m.so}:{}),...(m.e?{e:m.e}:{}),...(m.ic?{ic:m.ic}:{}),...(m.desc?{desc:m.desc}:{}),...(m.ov?{ov:true}:{}),...(m.h?{h:+m.h}:{}),...(m.bs?{bs:m.bs}:{}),...(m.durMax?{durMax:m.durMax,dur:m.durMax}:{})};
   const okNames=[],fullNames=[];
   for(const k of targets){
    const d=clone(plain[k]);d.items=d.items||[];
@@ -1294,6 +1361,13 @@ document.addEventListener("click",async e=>{
   enq(()=>db.doc("rolls/"+wid).set({l}));say("Rolagem revelada para a mesa.",2500);return}
  if(a=="tema"){try{localStorage.setItem("smacc:"+me,id)}catch(_){}draw();return}
  if(a=="roll"){if(!document.querySelector(".roll"))roll(who(),id);return}
+ if(a=="peruse"){perUse=perUse==id?"":id;draw();return}
+ if(a=="perpick"){const cur=perPick[id]||0;let nx=(cur+1)%3;
+  if(nx&&perUsed()-cur+nx>PER_PTS){nx=0;if(!cur)say("Acabaram os pontos. Tire de outra perícia primeiro.")}
+  if(nx)perPick[id]=nx;else delete perPick[id];draw();return}
+ if(a=="perok"){const d0=plain[me];if(master||!d0||(d0.perOk&&d0.perV==2)||perUsed()!=PER_PTS||!sure("perok"))return;
+  const chosen={...perPick};
+  return mod(d=>{const per=d.perV==2?{...d.per}:{};for(const k in chosen)per[k]=Math.max(per[k]||0,chosen[k]);d.per=per;d.perOk=true;d.perV=2;note(d,"Escolheu as perícias")})}
  if(a=="npc"){npcOn=true;draw();return}
  if(a=="sel")npcOn=false;
  if(a=="free"){if(!document.querySelector(".roll"))freeRoll(master&&npcOn?"mestre":who(),id||g.dx);return}
@@ -1301,10 +1375,10 @@ document.addEventListener("click",async e=>{
  if(a=="pickm"){loadModel(id);return}
  if(a=="delm"){if(!sure(a+id))return;saveG(o=>({...o,modelos:(o.modelos||[]).filter(m=>m.id!=id)}));return}
  if(a=="edit"){const i=plain[sel]?.items.find(x=>x.id==id);if(!i)return;
-  f={n:i.n,c:i.c,s:String(i.s),q:String(i.q),v:String(i.v||""),fo:String(i.fo||""),se:String(i.se||""),so:String(i.so||""),e:i.e||"",ic:i.ic||"",desc:i.desc||"",ov:!!i.ov,h:i.h?String(i.h):"",eid:i.id,saveM:false};
+  f={n:i.n,c:i.c,s:String(i.s),q:String(i.q),v:String(i.v||""),fo:String(i.fo||""),se:String(i.se||""),so:String(i.so||""),e:i.e||"",ic:i.ic||"",desc:i.desc||"",ov:!!i.ov,h:i.h?String(i.h):"",bs:i.bs||"",durMax:i.durMax?String(i.durMax):"",eid:i.id,saveM:false};
   mSearch="";mtab="criar";draw();$("#item-form")?.scrollIntoView({behavior:"smooth",block:"start"});return}
  if(a=="dup"){if(!master)return;const i=plain[sel]?.items.find(x=>x.id==id);if(!i)return;
-  f={n:i.n,c:i.c,s:String(i.s),q:"1",v:String(i.v||""),fo:String(i.fo||""),se:String(i.se||""),so:String(i.so||""),e:i.e||"",ic:i.ic||"",desc:i.desc||"",ov:!!i.ov,h:i.h?String(i.h):"",eid:"",saveM:false};
+  f={n:i.n,c:i.c,s:String(i.s),q:"1",v:String(i.v||""),fo:String(i.fo||""),se:String(i.se||""),so:String(i.so||""),e:i.e||"",ic:i.ic||"",desc:i.desc||"",ov:!!i.ov,h:i.h?String(i.h):"",bs:i.bs||"",durMax:i.durMax?String(i.durMax):"",eid:"",saveM:false};
   mSearch="";mtab="criar";draw();say("Item copiado no formulário — edite ou adicione!",2500);$("#item-form")?.scrollIntoView({behavior:"smooth",block:"start"});return}
  if(a=="noedit"){f=blankF(f.c);mSearch="";draw();return}
  /* ---------- condições de RP (só mestre) ---------- */
@@ -1323,7 +1397,7 @@ document.addEventListener("click",async e=>{
  if(a=="cdel"){if(!master)return;return mod(d=>{d.cond=condsOf(d).filter(x=>x!=id);note(d,"Removeu condição: "+condLabel(id))})}
  /* ---------- atributos e máximos (só mestre) ---------- */
  if(a=="at+"||a=="at-"){if(!master)return;const ix=+id,dir=a=="at+"?1:-1;
-  return mod(d=>{const cur=[...atrOf(sel)];cur[ix]=clamp(cur[ix]+dir,-10,30);d.atr=cur;note(d,ATN[ix]+": "+(cur[ix]>0?"+":"")+cur[ix])})}
+  return mod(d=>{const cur=[...atrOf(sel)];cur[ix]=clamp(cur[ix]+dir,0,3);d.atr=cur;d.atrV=2;note(d,ATN[ix]+": "+(cur[ix]>0?"+":"")+cur[ix])})}
  if(a=="mx+"||a=="mx-"){if(!master)return;const k=id,dir=a=="mx+"?1:-1;
   return mod(d=>{
    if(!d.mxCustom){["pvMax","estMax","fomeMax","sedeMax","sonoMax"].forEach(mk_=>{d[mk_]=maxOf(d,sel,mk_)});d.mxCustom=true}
@@ -1332,7 +1406,7 @@ document.addEventListener("click",async e=>{
    if(typeof d[ck]==="number"&&d[ck]>capLim)d[ck]=capLim;
    note(d,ck.toUpperCase()+" máx: "+nv)})}
  if(a=="atrreset"){if(!master||!sure(a+sel))return;
-  return mod(d=>{const c=CHAR[sel]||{};delete d.atr;delete d.mxCustom;
+  return mod(d=>{const c=CHAR[sel]||{};delete d.atr;delete d.atrV;delete d.mxCustom;
    d.pvMax=c.pvMax??0;d.estMax=c.estMax??0;d.fomeMax=c.fomeMax??5;d.sedeMax=c.sedeMax??5;d.sonoMax=5;
    d.pv=clamp(d.pv??d.pvMax,0,d.pvMax);d.est=clamp(d.est??d.estMax,0,d.estMax);
    d.fome=clamp(d.fome??d.fomeMax,0,d.fomeMax+OVERFEED);d.sede=clamp(d.sede??d.sedeMax,0,d.sedeMax+OVERFEED);
@@ -1457,6 +1531,11 @@ document.addEventListener("click",async e=>{
     if(!amb&&!nightmare&&role=="sleep"&&camp.q=="abrigo"&&camp.h>=6&&em>0){
      const ce=d.est??em;if(ce<em){d.est=Math.min(em,ce+1);extraTxt+=" · +1 EST"}
     }
+    /* Camas da base */
+    if(!amb&&camp.q=="abrigo"&&SMARV.fx("camas")){
+     const bs=SMARV.val("camas","x1"),bp=SMARV.val("camas","x2");d.sono=clamp(d.sono+bs,0,lim);const pm=maxOf(d,k,"pvMax"),p0=d.pv??pm;if(p0<pm)d.pv=Math.min(pm,p0+bp);
+     extraTxt+=" · Camas: +"+bs+" sono, +"+bp+" PV";
+    }
     if(hrs>=6){d.fome=clamp(cf-1,0,Math.max(fm,cf));d.sede=clamp(cs_-1,0,Math.max(sm,cs_))}
     const tag=amb?"Sono interrompido":role=="half"?"Meio turno":"Dormiu";
     note(d,`${tag} (${hrs}h · ${CAMP_Q[camp.q].l}): +${gain} sono${extraTxt}${nightmare?" · Pesadelo":""}`);
@@ -1471,7 +1550,7 @@ document.addEventListener("click",async e=>{
  if(a=="snd"){snd={id,q:"1"};draw();return}
  if(a=="nosnd"){snd=null;draw();return}
  if(a=="give"){const from=who(),i=plain[from]?.items.find(x=>x.id==snd?.id);if(!i||sending)return;
-  const qty=clamp(parseInt(snd.q)||1,1,i.q),{id:iid,q:_,eq:_eq,...item}=i,eid=uid();let ok=false;sending=true;
+  const qty=clamp(parseInt(snd.q)||1,1,i.q),{id:iid,q:_,eq:_eq,worn:_w,...item}=i,eid=uid();let ok=false;sending=true;
   await enq(async()=>{await db.doc("entregas/"+eid).set({from,to:id,qty,item});ok=true});
   if(ok&&who()==from)mod(d=>{const x=d.items.find(y=>y.id==iid);if(!x)return;x.q-=qty-1;note(d,"Enviou "+qty+"× "+x.n+" para "+P[id]);drop(d,x)});
   snd=null;sending=false;draw();return}
@@ -1524,7 +1603,7 @@ document.addEventListener("click",async e=>{
  else if(a=="gname"){if(!master)return;const nm=(g.gn||"").trim().slice(0,40);if(!nm){say("Escreva o nome do grupo.");return}
   saveG(o=>({...o,name:nm}));g={...g,gn:undefined};say("Nome do grupo salvo.",2500);return}
  else if(a=="tab"){tab=id;cat="all";msg="";tabFx=true}
- else if(a=="sel"){sel=id;cat="all";msg=""}
+ else if(a=="sel"){sel=id;cat="all";msg="";if(e.target.closest(".ov-row"))mtab="bag"}
  else if(a=="code"||a=="mcode"){
   if(!sure(a+id))return;
   await newCode(a=="mcode"?"mestre":id||sel);return}
@@ -1535,9 +1614,15 @@ document.addEventListener("click",async e=>{
    if(eid){
     const ix=d.items.findIndex(x=>x.id==eid);if(ix<0){err="Item não encontrado.";return err}
     const old=d.items[ix],eq=!!(old.eq&&WPN.includes(it.c)&&qty==1);
-    const delta=r2((eq?0:it.s*qty)-(old.eq?0:old.s*old.q));
+    const bs=bodySlotOf(it),worn=!!(old.worn&&qty==1&&bs&&!d.items.some(x=>x!==old&&x.worn&&bodySlotOf(x)==bs));
+    const delta=r2((eq||worn?0:it.s*qty)-(old.eq||old.worn?0:old.s*old.q));
     if(delta>0){err=noRoom(d,delta);if(err)return err}
-    d.items[ix]={...it,id:old.id,q:qty,...(eq?{eq:true}:{})};
+    const nw={...it,id:old.id,q:qty,...(eq?{eq:true}:{}),...(worn?{worn:true}:{}),...(old.qual?{qual:old.qual}:{}),...(old.mods?{mods:old.mods}:{})};
+    if(hasDurability(nw)&&typeof old.dur=="number"){
+     const antes=durOfItem(old),max=durOfItem(nw).max;
+     nw.dur=antes&&antes.cur>=antes.max?max:Math.min(old.dur,max);
+    }
+    d.items[ix]=nw;
     note(d,"Editou "+it.n);
    }else{
     err=noRoom(d,r2(it.s*qty));if(err)return err;
@@ -1546,7 +1631,7 @@ document.addEventListener("click",async e=>{
   });
   if(!err){f=blankF(f.c);mSearch="";if(wantSave)saveModel(it);if(eid)say("Item atualizado.",2500);else draw()}
   return}
- else if(a=="q+")return mod(d=>{const i=d.items.find(x=>x.id==id);if(!i)return;if(i.eq)return"Guarde a arma antes de aumentar.";if(i.q>=999)return"Máximo de 999 por pilha.";const r=noRoom(d,i.s);if(r)return r;i.q++;note(d,"+1 "+i.n)});
+ else if(a=="q+")return mod(d=>{const i=d.items.find(x=>x.id==id);if(!i)return;if(i.eq)return"Guarde a arma antes de aumentar.";if(i.worn)return"Tire a peça antes de aumentar.";if(i.q>=999)return"Máximo de 999 por pilha.";const r=noRoom(d,i.s);if(r)return r;i.q++;note(d,"+1 "+i.n)});
  else if(a=="q-"){const i0=plain[who()]?.items.find(x=>x.id==id);if(!i0)return;
   if(i0.q==1&&(i0.c=="unica"||i0.v>10000)&&!sure(a+id))return;
   const run=()=>mod(d=>{const i=d.items.find(x=>x.id==id);if(!i)return;note(d,"−1 "+i.n);drop(d,i)},null,"−1 "+i0.n);
@@ -1596,12 +1681,20 @@ document.addEventListener("click",async e=>{
      else if(sh)overNote=(overNote?overNote+" · ":"")+"Estimulado por "+sh+"h (rebote ao acabar)";
     }
     if(h){
-     const n=1+Math.floor(Math.random()*h);
+     const extra=SMARV.fx("enfermaria")?1+Math.floor(Math.random()*SMARV.val("enfermaria","x1")):0,n=1+Math.floor(Math.random()*h)+extra;
      d.pv=Math.min(max,pv+n);
-     healRoll={who:wid,k:"Cura · "+i.n,x:"1d"+h+" → +"+n+" PV ("+pv+" → "+d.pv+"/"+max+")",r:n,a:[n],s:h,t:Date.now()};
-     note(d,i.n+": +"+n+" PV (1d"+h+") → "+d.pv+"/"+max);
+     healRoll={who:wid,k:"Cura · "+i.n,x:"1d"+h+(extra?" + 1d"+SMARV.val("enfermaria","x1"):"")+" → +"+n+" PV ("+pv+" → "+d.pv+"/"+max+")",r:n,a:[n],s:h,t:Date.now()};
+     note(d,i.n+": +"+n+" PV (1d"+h+(extra?" + 1d"+SMARV.val("enfermaria","x1")+" enfermaria":"")+") → "+d.pv+"/"+max);
     }else{
      note(d,(i.c=="alim"?"Consumiu 1 ":"Usou 1 ")+i.n+(overNote?" · "+overNote:""));
+    }
+    /* Cozinha da base: comida quente, uma vez por dia */
+    if(SMARV.fx("cozinha")&&/ \(quente\)$|^Café quente$/.test(i.n)&&d.coz!==SMRADIO.dia){
+     const em2=maxOf(d,wid,"estMax"),p0=d.pv??max;d.coz=SMRADIO.dia;
+     const cp=SMARV.val("cozinha","x1"),ce=SMARV.val("cozinha","x2");if(p0<max)d.pv=Math.min(max,p0+cp);
+     if(em2>0&&(d.est??em2)<em2)d.est=Math.min(em2,(d.est??em2)+ce);
+     overNote=(overNote?overNote+" · ":"")+"Cozinha da base: +"+cp+" PV, +"+ce+" EST";
+     note(d,"Cozinha da base: +"+cp+" PV, +"+ce+" EST");
     }
     if(/antibiotico|antisseptico/.test(SMICON.norm(i.n))){
      const icl=infClockOf(d);
@@ -1687,11 +1780,20 @@ document.addEventListener("click",async e=>{
 (async()=>{
  SMFX.init(SMEV.tremor);
  SMEV.init({P,CLIMAS,CAMP_Q,E,fmtH,todLab,grp:()=>grp,plain:()=>plain,master:()=>master,me:()=>me,maxOf,condsOf,condBase});
- SMMAP.init({db:()=>db,master:()=>master,me:()=>me,grp:()=>grp,plain:()=>plain,saveG,mod,put,note,noRoom,atrOf,pushRoll,allModels,ic,N,r2,clone,CLIMAS,fmtH,advanceHours:h=>advanceHours(h,true),logDiary:SMNOTAS.logDiary,openMap:()=>{tab="map";draw()},draw,enq,say,sure,P,E,uid,clamp});
+ SMMAP.init({db:()=>db,master:()=>master,me:()=>me,grp:()=>grp,plain:()=>plain,saveG,mod,put,note,noRoom,atrOf,pushRoll,allModels,ic,N,r2,clone,CLIMAS,fmtH,advanceHours:(h,r)=>advanceHours(h,true,r),logDiary:SMNOTAS.logDiary,openMap:()=>{tab="map";draw()},draw,enq,say,sure,P,E,uid,clamp});
+ const modDe=(id,fn)=>{const cur=plain[id];if(!cur)return;const d=clone(cur);d.items=d.items||[];fn(d);plain[id]=d;draw();persist(id,d)};
+ /* ponte para os módulos de fora */
+for(const[k,f]of Object.entries({master:()=>master,me:()=>me,grp:()=>grp,plain:()=>plain,db:()=>db,txG:()=>txG,modDe:()=>modDe,put:()=>put,note:()=>note,say:()=>say}))Object.defineProperty(window,k,{get:f,configurable:true});
+SMMED.init({db:()=>db,master:()=>master,me:()=>me,grp:()=>grp,plain:()=>plain,P,E,uid,maxOf,note,modDe,txG,draw,say,logDiary:SMNOTAS.logDiary,
+  usar:(id,itemId,por)=>modDe(id,d=>{const i=d.items.find(x=>x.id==itemId);if(!i)return;
+   const m=i.e?T.find(x=>x[0].toLowerCase()==i.e.toLowerCase()):null;
+   drop(d,i);if(i.e){const em=m?{n:m[0],c:m[1],s:m[2],v:m[5]||0,fo:0,se:0}:{n:i.e,c:"vazio",s:.1,v:0,fo:0,se:0};if(!noRoom(d,em.s))put(d,em,1)}
+   note(d,"Usou 1 "+i.n+" no "+por)})});
  SMNOTAS.init({master:()=>master,me:()=>me,sel:()=>sel,who,plain:()=>plain,grp:()=>grp,P,E,av,uid,clone,saveG,mod,draw,say,sure,maxOf,dia:()=>SMRADIO.dia});
  SMCOMB.init({master:()=>master,me:()=>me,grp:()=>grp,plain:()=>plain,P,E,N,av,uid,clamp,atrOf,maxOf,saveG,draw,say,sure,logDiary:SMNOTAS.logDiary,openPlayer:k=>{sel=k;tab="bag";mtab="stat";draw()}});
  SMDM.init({master:()=>master,E,uid,clone,clamp,saveG,draw,say,logDiary:SMNOTAS.logDiary});
  SMBASE.init({master:()=>master,who,grp:()=>grp,plain:()=>plain,P,E,N,ic,uid,r2,clamp,clone,canPay,gForm:()=>g,noRoom,put,drop,note,mod,txG,saveG,draw,say,sure,logDiary:SMNOTAS.logDiary});
+ SMARV.init({master:()=>master,grp:()=>grp,saveG,say,draw,logDiary:SMNOTAS.logDiary});
  SMOF.init({grp:()=>grp,plain:()=>plain,master:()=>master,me:()=>me,who,canPay,atrOf,sleepState,condsOf,condBase,infStageOf,condLabel,tot,free,noRoom,put,drop,note,mod,txG,saveG,enq,db:()=>db,pushRoll,draw,say,sure,ding,av,ic,uid,N,E,r2,clamp,popNum:SMEV.popNum,logDiary:SMNOTAS.logDiary});
  ensureAssets();buildTop();draw();
  try{const u=await claude.use("user");if(u)ed=!!((await u.canEdit())||(await u.isOwner()))}catch(_){}
@@ -1703,6 +1805,7 @@ document.addEventListener("click",async e=>{
  const it=its.find(x=>/^(pilhas?|bateria)$/.test(SMICON.norm(x.n)))||its.find(x=>/pilha|bateria/.test(SMICON.norm(x.n)));
  if(!it)return null;const nm=it.n;
  mod(d=>{const x=d.items.find(y=>y.id==it.id);if(!x)return;note(d,"Usou 1 "+x.n+" no rádio");drop(d,x)});return nm}
+ window.SMFITA?.init({saveG,put,uid,sure,allModels,db:()=>db,master:()=>master,me:()=>me,plain:()=>plain,modDe:()=>modDe,note,pushRoll,atrOf,draw,say,P,E,dia:()=>SMRADIO.dia});
  SMRX.init({db:()=>db,master:()=>master,me:()=>me,draw,enq,say,P,useBat});
  db.collection("players").onSnapshot(s=>{docs={};s.docs.forEach(x=>docs[x.id]=x.data());ready=true;refresh().then(restore).catch(()=>{})},
   er=>{ready=true;say("Sem acesso aos dados ("+er.code+"). Peça ao mestre para liberar seu acesso.",12000)});
@@ -1744,7 +1847,7 @@ document.addEventListener("click",async e=>{
   const sqNow=!!(grp.saqueOn&&(grp.saque||[]).length);
   if(lastSaqueOn===false&&sqNow&&!master&&me){ding();navigator.vibrate?.([40,30,40])}
   lastSaqueOn=sqNow;
-  applyDia();draw()},()=>{});
+  applyDia();draw();SMMED.sync()},()=>{});
  db.doc("meta/master").onSnapshot(s=>{mh=s.exists?s.data():null;draw()},()=>{});
  if(ed!==false)db.collection("secrets").onSnapshot(s=>{rawSec={};s.docs.forEach(x=>rawSec[x.id]=x.data());readSec()},()=>{});
 })();

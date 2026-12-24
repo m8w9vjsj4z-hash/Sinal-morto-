@@ -3,10 +3,11 @@ var SMBASE=(()=>{
 let C=null;
 let storeTarget="",storeItem="",storeQty="1";
 let facF={id:"",n:"",st:"neutro",d:""};
-let chestEdit=false,chName="",chCap="";
+let chestEdit=false,chName="",chCap="",chDono="";
 
 const S_ICO=id=>`<svg class="sti" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-${id}"/></svg>`;
-const CH0=()=>({name:"Mansão Callahan",unlocked:false,cap:1000,items:[]});
+const CH0=()=>({name:"Mansão Callahan",dono:"Callahan",unlocked:false,cap:1000,items:[]});
+const perm=ch=>ch.dono?`Permissão de ${ch.dono}`:"Acesso ao baú";
 const SH0=()=>({own:false,perimetro:0,enfermaria:0,horta:0,antena:0});
 const FAC_ST={
  hostil:{l:"Hostil",cls:"red"},
@@ -38,14 +39,14 @@ function consumeFuel(km){
  const grp=C.grp(),veics=grp.veic||[];
  if(!veics.length)return{hasVeh:false};
  const v=veics.find(x=>x.active)||veics[0];
- const curFuel=typeof v.fuel==="number"?v.fuel:100;
+ const vi=SMV.veic(v);
  const curInt=typeof v.intg==="number"?v.intg:100;
- const need=Math.max(1,Math.round(km*2.2));
- const left=Math.max(0,curFuel-need);
- const wear=km>=15?3:km>=6?2:1;
+ const need=km/vi.kml,used=Math.min(vi.litros,need),left=Math.max(0,vi.litros-need);
+ const fuel=Math.round(left/vi.tank*10000)/100;
+ const wear=km>=100?3:km>=40?2:1;
  const nextInt=Math.max(0,curInt-wear);
- C.saveG(o=>({...o,veic:(o.veic||[]).map(x=>x.id==v.id?{...x,fuel:left,intg:nextInt}:x)}));
- return{hasVeh:true,name:v.n,used:Math.min(curFuel,need),need,left,intg:nextInt,empty:curFuel<=0,ranOut:curFuel>0&&left===0};
+ C.saveG(o=>({...o,veic:(o.veic||[]).map(x=>x.id==v.id?{...x,fuel,intg:nextInt}:x)}));
+ return{hasVeh:true,name:v.n,used,need,left,intg:nextInt};
 }
 
 function storageBody(targetId,items,cap,pid,d){
@@ -69,18 +70,18 @@ function baseChestCard(m){
  const grp=C.grp(),ch=chestOf(grp),E=C.E,N=C.N,pid=C.who(),d=pid?C.plain()[pid]:null;
  const mCtrl=m?`<div class="bs-mbar">
   <div class="row">
-   <span class="g" style="font-size:12.5px"><b>Permissão do Callahan:</b> <span class="${ch.unlocked?"ok":"red"}">${ch.unlocked?"SIM (Liberado)":"NÃO (Bloqueado)"}</span></span>
+   <span class="g" style="font-size:12.5px"><b>${E(perm(ch))}:</b> <span class="${ch.unlocked?"ok":"red"}">${ch.unlocked?"SIM (Liberado)":"NÃO (Bloqueado)"}</span></span>
    <button class="${ch.unlocked?"p":""}" data-bs="chtog">${ch.unlocked?"SIM":"NÃO"}</button>
   </div>
   <div class="row" style="margin-top:6px">
    <button class="mini-b" data-bs="chedit">${chestEdit?"Fechar edição":"Editar nome / slots"}</button>
   </div>
-  ${chestEdit?`<div class="row" style="margin-top:6px"><input class="g" data-bsi="chname" maxlength="40" placeholder="Nome do baú" value="${E(chName)}"><input data-bsi="chcap" inputmode="numeric" style="max-width:96px" placeholder="Slots" value="${E(chCap)}"><button class="p" data-bs="chsave" style="width:auto">Salvar</button></div>`:""}
+  ${chestEdit?`<div class="row" style="margin-top:6px"><input class="g" data-bsi="chname" maxlength="40" placeholder="Nome do baú" value="${E(chName)}"><input data-bsi="chcap" inputmode="numeric" style="max-width:96px" placeholder="Slots" value="${E(chCap)}"><input class="g" data-bsi="chdono" maxlength="30" placeholder="Quem dá permissão (vazio: ninguém)" value="${E(chDono)}"><button class="p" data-bs="chsave" style="width:auto">Salvar</button></div>`:""}
  </div>`:"";
 
  if(!ch.unlocked&&!m){
   return `<div class="card bs-locked"><div class="row"><div class="lab g">${S_ICO("lock")} ${E(ch.name)}</div><span class="tag red">BLOQUEADO</span></div>
-   <p class="dim" style="margin:6px 0 0">Permissão do Callahan: <b>NÃO</b>. Sem autorização para guardar itens na mansão no momento.</p></div>`;
+   <p class="dim" style="margin:6px 0 0">${E(perm(ch))}: <b>NÃO</b>. Sem autorização para guardar itens no momento.</p></div>`;
  }
  return `<div class="card${ch.unlocked?"":" bs-locked"}">
   <div class="row"><div class="lab g">${S_ICO(ch.unlocked?"chest":"lock")} ${E(ch.name)}</div><span class="tag${ch.unlocked?" ok":" red"}">${ch.unlocked?N(ch.cap)+" SLOTS":"BLOQUEADO"}</span></div>
@@ -97,15 +98,15 @@ function vehiclesCard(m){
 
  return `<div class="card"><div class="lab">${S_ICO("car")} Veículos (${V.length})</div>
   ${V.length?V.map(v=>{
-   const fuel=typeof v.fuel==="number"?C.clamp(Math.round(v.fuel),0,100):100;
+   const vi=SMV.veic(v),fuel=Math.round(vi.pct);
    const intg=typeof v.intg==="number"?C.clamp(Math.round(v.intg),0,100):100;
    const items=v.items||[],isAct=v.active||(V.length==1);
    return `<div class="bs-veh${isAct?" act":""}">
     <div class="row"><div class="g"><b>${E(v.n)}</b>${isAct?' <span class="tag gold">EM USO</span>':""}</div>${m?`${V.length>1&&!v.active?`<button class="mini-b" data-bs="vact" data-id="${E(v.id)}">Usar</button>`:""}<button class="mini-b" data-a="vx" data-id="${E(v.id)}" aria-label="Remover">×</button>`:""}</div>
     <div class="attr-grid" style="margin-top:6px">
-     <div class="attr"><div class="row"><span class="lab g">${S_ICO("gas")} Combustível</span><b class="${fuel<=20?"red":fuel<=40?"gold":"ok"}">${fuel}%</b></div>
+     <div class="attr"><div class="row"><span class="lab g">${S_ICO("gas")} Combustível</span><b class="${fuel<=20?"red":fuel<=40?"gold":"ok"}">${SMV.num(vi.litros)} / ${SMV.num(vi.tank)} L</b></div>
       <div class="bar" style="--cap:10"><i style="width:${fuel}%;background:${fuel<=20?"var(--red)":fuel<=40?"var(--acc)":"var(--ok)"}"></i><b></b></div>
-      ${m?`<div class="two" style="margin-top:4px"><button data-bs="vf" data-id="${E(v.id)}|-10">−10%</button><button data-bs="vf" data-id="${E(v.id)}|10">+10%</button></div>`:""}
+      ${m?`<div class="two" style="margin-top:4px"><button data-bs="vf" data-id="${E(v.id)}|-5">−5 L</button><button data-bs="vf" data-id="${E(v.id)}|5">+5 L</button></div>`:""}
      </div>
      <div class="attr"><div class="row"><span class="lab g">${S_ICO("warn")} Integridade</span><b class="${intg<=25?"red":intg<=50?"gold":"ok"}">${intg}%</b></div>
       <div class="bar" style="--cap:10"><i style="width:${intg}%;background:${intg<=25?"var(--red)":intg<=50?"var(--acc)":"var(--ok)"}"></i><b></b></div>
@@ -113,9 +114,19 @@ function vehiclesCard(m){
      </div>
     </div>
     <div class="row" style="margin-top:6px">
-     ${hasGas&&fuel<100?`<button class="g mini-b" data-bs="vgas" data-id="${E(v.id)}">Abastecer (+35% · 1 Galão)</button>`:""}
+     ${hasGas&&fuel<100?`<button class="g mini-b" data-bs="vgas" data-id="${E(v.id)}">Abastecer (+${SMV.num(SMV.cfg(grp).galao)} L · 1 Galão)</button>`:""}
      ${hasRep&&intg<100?`<button class="g mini-b" data-bs="vrep" data-id="${E(v.id)}">Reparar (+25% · 1 Peça)</button>`:""}
     </div>
+    <p class="dim" style="margin:6px 0 0;font-size:12px">${vi.l} · faz ${SMV.num(vi.kml)} km/L · autonomia atual ${Math.floor(vi.litros*vi.kml)} km</p>
+    ${m?`<details class="m-list" data-dk="vcfg-${v.id}" style="margin-top:6px"><summary>Editar veículo</summary>
+     <div class="vg-grid">
+      <label>Nome<input data-bsv="${E(v.id)}|n" maxlength="40" value="${E(v.n)}"></label>
+      <label>Slots de carga<input data-bsv="${E(v.id)}|cap" inputmode="numeric" value="${N(v.cap)}"></label>
+      <label>Tipo<select data-bsv="${E(v.id)}|tipo">${Object.entries(SMV.TIPOS).map(([k,t])=>`<option value="${k}" ${vi.tipo==k?"selected":""}>${t.l}</option>`).join("")}</select></label>
+      <label>Tanque (litros)<input data-bsv="${E(v.id)}|tank" inputmode="decimal" value="${SMV.num(vi.tank)}"></label>
+      <label>Km por litro<input data-bsv="${E(v.id)}|kml" inputmode="decimal" value="${SMV.num(vi.kml)}"></label>
+      <label>Litros no tanque<input data-bsv="${E(v.id)}|litros" inputmode="decimal" value="${SMV.num(vi.litros)}"></label>
+     </div></details>`:""}
     <details class="m-list" data-dk="veh-${v.id}" style="margin-top:6px"><summary>Porta-malas (${N(usedSlots(items))}/${N(v.cap)} slots · ${items.length} itens)</summary>
      ${storageBody("v:"+v.id,items,v.cap,pid,d)}
     </details>
@@ -171,6 +182,7 @@ document.addEventListener("input",e=>{
  if(D.bsi=="qty")storeQty=e.target.value;
  if(D.bsi=="chname")chName=e.target.value;
  if(D.bsi=="chcap")chCap=e.target.value;
+ if(D.bsi=="chdono")chDono=e.target.value;
  if(D.fac!==undefined)facF[D.fac]=e.target.value;
 });
 document.addEventListener("change",e=>{
@@ -189,17 +201,17 @@ document.addEventListener("click",async e=>{
   if(!master)return;
   const cur=chestOf(C.grp()),next=!cur.unlocked;
   C.saveG(o=>({...o,baseChest:{...chestOf(o),unlocked:next}}));
-  C.say(next?`Permissão do Callahan: SIM (${cur.cap} slots liberados)!`:"Permissão do Callahan: NÃO (baú bloqueado).",3500);return;
+  C.say(next?`${perm(cur)}: SIM (${cur.cap} slots liberados)!`:`${perm(cur)}: NÃO (baú bloqueado).`,3500);return;
  }
  if(a=="chedit"){
   if(!master)return;
   const cur=chestOf(C.grp());
-  chestEdit=!chestEdit;chName=cur.name;chCap=String(cur.cap);C.draw();return;
+  chestEdit=!chestEdit;chName=cur.name;chCap=String(cur.cap);chDono=cur.dono;C.draw();return;
  }
  if(a=="chsave"){
   if(!master)return;
   const name=chName.trim()||"Mansão Callahan",cap=Math.max(1,parseInt(chCap)||1000);
-  C.saveG(o=>({...o,baseChest:{...chestOf(o),name,cap}}));
+  C.saveG(o=>({...o,baseChest:{...chestOf(o),name,cap,dono:chDono.trim()}}));
   chestEdit=false;C.say(`Baú atualizado: ${name} (${cap} slots).`,3000);return;
  }
 
@@ -215,7 +227,7 @@ document.addEventListener("click",async e=>{
   const ok=await C.txG(o=>{
    if(id=="base"){
     const ch=chestOf(o);
-    if(!ch.unlocked&&!master)return "Sem permissão do Callahan para acessar este baú.";
+    if(!ch.unlocked&&!master)return "Sem permissão para acessar este baú.";
     if(usedSlots(ch.items)+need>ch.cap+1e-6)return `Não cabe no baú (limite ${ch.cap} slots).`;
     const list=C.clone(ch.items||[]);putIn(list,clean,qty);
     return{...o,baseChest:{...ch,items:list}};
@@ -248,7 +260,7 @@ document.addEventListener("click",async e=>{
   let takenQ=0,takenClean=null;
   const ok=await C.txG(o=>{
    if(tid=="base"){
-    const ch=chestOf(o);if(!ch.unlocked&&!master)return "Sem permissão do Callahan.";
+    const ch=chestOf(o);if(!ch.unlocked&&!master)return "Sem permissão para acessar este baú.";
     const list=C.clone(ch.items||[]),ix=list.findIndex(x=>x.id==iid);
     if(ix<0)return "Item não está mais no baú.";
     const q=Math.min(want,list[ix].q);
@@ -287,7 +299,11 @@ document.addEventListener("click",async e=>{
  if(a=="vf"||a=="vi"){
   if(!master)return;
   const[vid,dv]=String(id||"").split("|"),delta=+dv||0,field=a=="vf"?"fuel":"intg";
-  C.saveG(o=>({...o,veic:(o.veic||[]).map(v=>v.id==vid?{...v,[field]:C.clamp((typeof v[field]==="number"?v[field]:100)+delta,0,100)}:v)}));
+  C.saveG(o=>({...o,veic:(o.veic||[]).map(v=>{
+   if(v.id!=vid)return v;
+   const step=field=="fuel"?delta/SMV.veic(v).tank*100:delta; /* combustível anda em litros */
+   return{...v,[field]:C.clamp((typeof v[field]==="number"?v[field]:100)+step,0,100)};
+  })}));
   return;
  }
  if(a=="vgas"||a=="vrep"){
@@ -296,17 +312,17 @@ document.addEventListener("click",async e=>{
    ?(d.items||[]).find(i=>/combustivel|gasolina|diesel/.test(SMICON.norm(i.n))&&i.q>0)
    :(d.items||[]).find(i=>(i.c=="comp"||i.c=="ferr")&&i.q>0);
   if(!it){C.say(a=="vgas"?"Sem galão de combustível na mochila.":"Sem componente ou ferramenta na mochila.");return}
-  const field=a=="vgas"?"fuel":"intg",gain=a=="vgas"?35:25;
+  const field=a=="vgas"?"fuel":"intg",litros=SMV.cfg(C.grp()).galao;
   const ok=await C.txG(o=>{
    const veics=C.clone(o.veic||[]),v=veics.find(x=>x.id==id);if(!v)return "Veículo não encontrado.";
    const cur=typeof v[field]==="number"?v[field]:100;
    if(cur>=100)return a=="vgas"?"Tanque já está cheio.":"Veículo já está em 100%.";
-   v[field]=C.clamp(cur+gain,0,100);
+   v[field]=C.clamp(cur+(a=="vgas"?litros/SMV.veic(v).tank*100:25),0,100);
    return{...o,veic:veics};
   });
   if(ok){
    C.mod(dd=>{const x=dd.items.find(y=>y.id==it.id);if(!x)return;C.drop(dd,x);C.note(dd,`Usou 1× ${x.n} no veículo`)});
-   C.say(a=="vgas"?`Abastecido (+35% usando ${it.n})!`:`Reparado (+25% usando ${it.n})!`,3000);
+   C.say(a=="vgas"?`Abastecido (+${SMV.num(litros)} L usando ${it.n})!`:`Reparado (+25% usando ${it.n})!`,3000);
   }
   return;
  }
@@ -377,5 +393,27 @@ document.addEventListener("click",async e=>{
  }
 },true);
 
-return{init(ctx){C=ctx},baseChestCard,vehiclesCard,shelterCard,factionsCard,consumeFuel,shelterOf};
+function setVeh(id,field,val){
+ if(!C||!C.master())return;
+ C.saveG(o=>({...o,veic:(o.veic||[]).map(v=>{
+  if(v.id!=id)return v;
+  const cur=SMV.veic(v);
+  if(field=="n")return val.trim()?{...v,n:val.trim().slice(0,40)}:v;
+  if(field=="cap"){const c=parseInt(String(val).replace(/\D/g,""));return c>0?{...v,cap:c}:v}
+  if(field=="tipo"){const t=SMV.TIPOS[val];return t?{...v,tipo:val,tank:t.tank,kml:t.kml,fuel:cur.pct}:v}
+  if(field=="litros"){const n=parseFloat(String(val).replace(",","."));return isNaN(n)?v:{...v,fuel:C.clamp(n/cur.tank*100,0,100)}}
+  const n=SMV.pos(val,cur[field]);
+  /* mudar o tanque mantém os mesmos litros dentro dele */
+  return field=="tank"?{...v,tank:n,fuel:C.clamp(cur.litros/n*100,0,100)}:{...v,[field]:n};
+ })}));
+}
+
+return{init(ctx){C=ctx},setVeh,baseChestCard,vehiclesCard,shelterCard,factionsCard,consumeFuel,shelterOf};
 })();
+
+/* ficha do veículo (só o Mestre): tipo, tanque, consumo e litros */
+document.addEventListener("change",e=>{
+ const key=e.target?.dataset?.bsv;
+ if(!key||typeof SMBASE==="undefined")return;
+ SMBASE.setVeh(...key.split("|"),e.target.value);
+});

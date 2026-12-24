@@ -145,7 +145,12 @@ const dash=id=>`<g stroke-dasharray="3 2.500">${S[id]}</g>`;
 S["v-frasco"]=`<g stroke-dasharray="3 2.500">${S.frasco}</g>`;
 
 /* ---------- qual ícone para qual item ---------- */
+S.k7=`<rect x="5" y="11" width="38" height="26" rx="3"/><path d="M10 16h28v13H10z"/><circle cx="17" cy="23" r="3.500"/><circle cx="31" cy="23" r="3.500"/><path d="M20.500 23h7M14 37l3-5h14l3 5"/>`;
+S.gravador=`<rect x="7" y="5" width="34" height="38" rx="4"/><rect x="12" y="10" width="24" height="15" rx="2"/><circle cx="19" cy="18" r="3"/><circle cx="29" cy="18" r="3"/><path d="M13 30h22M13 33h22M12 38h5v5M21 38h6v5M31 38h5v5"/>`;
 const NOME={
+ "polaroide":"foto",
+ "gravador":"gravador",
+ "fita frank parte 1":"k7","fita frank parte 2":"k7","fita lia":"k7",
  "feijao":"feijao","agua":"agua","leite em po":"leite","sardinha em lata":"sardinha","biscoito seco":"biscoito","carne enlatada":"carne",
  "galao de agua":"galao","atum em lata":"atum","milho em conserva":"milho","pessego em calda":"pessego","refrigerante":"refri",
  "chocolate":"chocolate","barra de cereal":"barra","cafe":"cafe",
